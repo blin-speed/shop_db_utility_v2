@@ -1,0 +1,63 @@
+:root {
+  --tile-primary: #0f6cbd;
+  --tile-ready: #008272;
+  --tile-due-today: #c4511a;
+  --tile-overdue: #c4262e;
+  --tile-trial: #6b4fa0;
+  --tile-neutral: #5d6770;
+  --tile-delivered: #3b4248;
+  --tile-success: #2e7d32;
+  --tile-amber: #b86e00;
+
+  --font-metro: "Segoe UI", -apple-system, BlinkMacSystemFont, "Roboto", "Helvetica Neue", sans-serif;
+  --text-page-title: 20px;
+  --text-tile-title: 16px;
+  --text-body: 15px;
+  --text-value: 26px;
+  --text-helper: 12px;
+
+  --tile-gap: 6px;
+  --tile-radius: 2px;
+  --touch-min: 44px;
+  --max-width-laptop: 1100px;
+
+  --ease-metro-enter: cubic-bezier(0.1, 0.9, 0.2, 1);
+  --ease-metro-exit: cubic-bezier(0.7, 0, 1, 0.5);
+  --ease-tile-flip: cubic-bezier(0.25, 0.8, 0.25, 1);
+}
+
+/* Default: Classic Windows Phone AMOLED Dark */
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg-canvas: #04060a;
+  --bg-gradient:
+    radial-gradient(ellipse 85% 55% at 12% 0%, rgba(15, 108, 189, 0.26) 0%, transparent 62%),
+    radial-gradient(ellipse 75% 55% at 92% 100%, rgba(0, 130, 114, 0.20) 0%, transparent 62%),
+    linear-gradient(155deg, #04060a 0%, #0b111d 52%, #070b12 100%);
+  --bg-surface: #111620;
+  --bg-surface-alt: #1a2130;
+  --surface-gradient: linear-gradient(160deg, #171e2b 0%, #10151f 100%);
+  --surface-edge: rgba(255, 255, 255, 0.14);
+  --ink-primary: #f8fafc;
+  --ink-secondary: #a8b3c2;
+  --border-subtle: #252e3d;
+  --border-input: #4c5a70;
+}
+
+/* Clean Light */
+[data-theme="light"] {
+  color-scheme: light;
+  --bg-canvas: #ebf0f7;
+  --bg-gradient:
+    radial-gradient(ellipse 85% 55% at 10% 0%, rgba(15, 108, 189, 0.16) 0%, transparent 60%),
+    radial-gradient(ellipse 75% 55% at 90% 100%, rgba(0, 130, 114, 0.13) 0%, transparent 60%),
+    linear-gradient(155deg, #f8fafd 0%, #eaeff8 55%, #dfe7f4 100%);
+  --bg-surface: #ffffff;
+  --bg-surface-alt: #e7edf6;
+  --surface-gradient: linear-gradient(160deg, #ffffff 0%, #f3f6fb 100%);
+  --surface-edge: rgba(255, 255, 255, 0.95);
+  --ink-primary: #0f172a;
+  --ink-secondary: #475569;
+  --border-subtle: #cdd7e5;
+  --border-input: #778599;
+}

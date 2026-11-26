@@ -1,0 +1,29 @@
+@media print {
+  * {
+    background: #ffffff !important;
+    color: #000000 !important;
+    border-color: #cccccc !important;
+    box-shadow: none !important;
+  }
+  .app-shell,
+  .metro-backdrop,
+  .metro-toast,
+  .metro-banner {
+    display: none !important;
+  }
+  .metro-print-sheet {
+    display: block !important;
+    position: static !important;
+    width: 100% !important;
+    padding: 0 !important;
+    font-family: var(--font-metro);
+  }
+  .metro-print-sheet .no-print {
+    display: none !important;
+  }
+  .metro-print-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 16px;
+  }
+}

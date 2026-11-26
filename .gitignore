@@ -1,0 +1,20 @@
+# Python / API
+.venv/
+api/.venv/
+api/.env
+api/*.egg-info/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Node / Frontend
+web/node_modules/
+web/dist/
+web/dev-dist/
+
+# Local runtime data
+local_sketches/
+
+# OS / Editor
+.DS_Store
+Thumbs.db
