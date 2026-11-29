@@ -16,6 +16,7 @@ export function S17ClientsList() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [q, setQ] = useState('');
+  const [anonFilter, setAnonFilter] = useState('exclude');
   const [addOpen, setAddOpen] = useState(false);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
@@ -23,9 +24,15 @@ export function S17ClientsList() {
   const [toast, setToast] = useState(null);
 
   const { data: clients = [], isLoading } = useQuery({
-    queryKey: queryKeys.clients(q),
-    queryFn: () => apiFetch(`/api/clients?q=${encodeURIComponent(q)}`),
+    queryKey: [...queryKeys.clients(q), anonFilter],
+    queryFn: () =>
+      apiFetch(
+        `/api/clients?q=${encodeURIComponent(q)}&include_anonymised=${anonFilter !== 'exclude'}`,
+      ),
   });
+
+  const visibleClients =
+    anonFilter === 'only' ? clients.filter((c) => Boolean(c.anonymised_at)) : clients;
 
   const addMut = useMutation({
     mutationFn: () =>
@@ -68,9 +75,25 @@ export function S17ClientsList() {
           value={q}
           onChange={(e) => setQ(e.target.value)}
         />
+        <div className="row-wrap">
+          {[
+            ['exclude', 'Active only'],
+            ['include', 'Include anonymised'],
+            ['only', 'Anonymised only'],
+          ].map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              className={`metro-btn ${anonFilter === key ? 'metro-btn-primary' : ''}`}
+              onClick={() => setAnonFilter(key)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
         {isLoading && <MetroLoader />}
         <div className="stack-sm">
-          {clients.map((c) => (
+          {visibleClients.map((c) => (
             <button
               key={c.client_id}
               type="button"
@@ -83,6 +106,11 @@ export function S17ClientsList() {
                 {c.phone_no && <div className="metro-helper">{c.phone_no}</div>}
               </div>
               <div style={{ textAlign: 'right' }}>
+                {c.anonymised_at && (
+                  <span className="metro-chip" style={{ background: 'var(--tile-neutral)' }}>
+                    Anonymised
+                  </span>
+                )}
                 {c.total_due > 0 && (
                   <span className="metro-chip" style={{ background: 'var(--tile-due-today)' }}>
                     {formatINR(c.total_due)} due

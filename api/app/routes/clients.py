@@ -12,9 +12,13 @@ router = APIRouter(prefix="/api/clients", tags=["clients"])
 
 
 @router.get("", dependencies=[Depends(require_operator)])
-def list_clients(q: str = Query(default="")):
+def list_clients(
+    q: str = Query(default=""),
+    include_anonymised: bool = Query(default=True),
+):
     term = q.strip()
     like = f"%{term}%"
+    anon_clause = "" if include_anonymised else "AND c.anonymised_at IS NULL"
     with get_conn() as conn:
         with conn.cursor() as cur:
             cur.execute(
@@ -49,6 +53,9 @@ def list_clients(q: str = Query(default="")):
                 LEFT JOIN dues d ON d.client_id = c.client_id
                 LEFT JOIN last_ord lo ON lo.client_id = c.client_id
                 WHERE c.deleted_at IS NULL
+                  """
+                + anon_clause
+                + """
                   AND (
                     %s = ''
                     OR c.client_name ILIKE %s
