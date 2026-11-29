@@ -14,6 +14,38 @@ PGDATA="${PGDATA:-$HOME/tailor_pgdata}"
 
 echo "=== Trayi Fashions — Android Termux Setup & Launch ==="
 
+# 0. Check for git updates (non-fatal if offline)
+WEB_NEEDS_BUILD="${WEB_NEEDS_BUILD:-0}"
+WEB_NEEDS_INSTALL="${WEB_NEEDS_INSTALL:-0}"
+API_NEEDS_INSTALL="${API_NEEDS_INSTALL:-0}"
+if [ "${1:-}" != "--skip-update" ] && [ -d .git ] && command -v git >/dev/null 2>&1; then
+  echo "[0/4] Checking for updates..."
+  OLD_REV="$(git rev-parse HEAD 2>/dev/null || true)"
+  if git fetch --quiet origin master 2>/dev/null; then
+    REMOTE_REV="$(git rev-parse origin/master 2>/dev/null || true)"
+    if [ -n "$OLD_REV" ] && [ -n "$REMOTE_REV" ] && [ "$OLD_REV" != "$REMOTE_REV" ]; then
+      echo "    Update found. Pulling latest..."
+      if git pull --ff-only origin master; then
+        CHANGED="$(git diff --name-only "$OLD_REV" HEAD 2>/dev/null || true)"
+        echo "$CHANGED" | grep -q '^web/package' && WEB_NEEDS_INSTALL=1
+        echo "$CHANGED" | grep -q '^web/' && WEB_NEEDS_BUILD=1
+        echo "$CHANGED" | grep -q '^api/pyproject.toml' && API_NEEDS_INSTALL=1
+        if echo "$CHANGED" | grep -q '^start-termux.sh'; then
+          echo "    start-termux.sh updated — restarting launcher..."
+          export WEB_NEEDS_BUILD WEB_NEEDS_INSTALL API_NEEDS_INSTALL
+          exec bash "$ROOT_DIR/start-termux.sh" --skip-update
+        fi
+      else
+        echo "    Warning: fast-forward pull failed (local changes?); continuing with current version."
+      fi
+    else
+      echo "    Already up to date."
+    fi
+  else
+    echo "    Offline or remote unreachable; continuing with current version."
+  fi
+fi
+
 # 1. Install Termux native packages only if missing
 NEED_PKGS=""
 command -v postgres >/dev/null 2>&1 || NEED_PKGS="$NEED_PKGS postgresql"
@@ -75,16 +107,19 @@ if [ ! -x .venv/bin/python ]; then
   python -m venv --system-site-packages .venv
   .venv/bin/python -m pip install --upgrade pip setuptools wheel
   .venv/bin/python -m pip install --no-cache-dir -e ".[dev]"
+elif [ "$API_NEEDS_INSTALL" -eq 1 ]; then
+  echo "    Updating Python dependencies..."
+  .venv/bin/python -m pip install --no-cache-dir -e ".[dev]"
 fi
 cd "$ROOT_DIR"
 
 # 4. Frontend build
 echo "[4/4] Checking frontend build (web/)..."
 cd web
-if [ ! -d node_modules ]; then
+if [ ! -d node_modules ] || [ "$WEB_NEEDS_INSTALL" -eq 1 ]; then
   npm install
 fi
-if [ ! -d dist ]; then
+if [ ! -d dist ] || [ "$WEB_NEEDS_BUILD" -eq 1 ]; then
   npm run build
 fi
 cd "$ROOT_DIR"
