@@ -19,8 +19,10 @@ command -v node >/dev/null 2>&1     || NEED_PKGS="$NEED_PKGS nodejs-lts"
 command -v clang >/dev/null 2>&1    || NEED_PKGS="$NEED_PKGS clang"
 
 pkg update -y
-# Install prebuilt native Python packages (avoids Rust/maturin builds on Android)
-pkg install -y $NEED_PKGS libffi openssl python-cryptography python-pydantic python-pydantic-core 2>/dev/null || pkg install -y $NEED_PKGS libffi openssl
+# Install Termux native packages + Rust/maturin so Android builds never invoke rustup
+pkg install -y tur-repo 2>/dev/null || true
+pkg install -y $NEED_PKGS libffi openssl binutils rust python-cryptography 2>/dev/null || pkg install -y $NEED_PKGS libffi openssl rust
+pkg install -y python-pydantic-core python-pydantic 2>/dev/null || true
 
 # 2. Initialize & start local PostgreSQL
 if [ ! -d "$PGDATA" ]; then
