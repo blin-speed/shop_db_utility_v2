@@ -18,12 +18,9 @@ command -v python >/dev/null 2>&1   || NEED_PKGS="$NEED_PKGS python"
 command -v node >/dev/null 2>&1     || NEED_PKGS="$NEED_PKGS nodejs-lts"
 command -v clang >/dev/null 2>&1    || NEED_PKGS="$NEED_PKGS clang"
 
-if [ -n "$NEED_PKGS" ]; then
-  echo "[1/4] Installing Termux packages:$NEED_PKGS ..."
-  pkg update -y
-  # shellcheck disable=SC2086
-  pkg install -y $NEED_PKGS
-fi
+pkg update -y
+# Install prebuilt native Python packages (avoids Rust/maturin builds on Android)
+pkg install -y $NEED_PKGS libffi openssl python-cryptography python-pydantic python-pydantic-core 2>/dev/null || pkg install -y $NEED_PKGS libffi openssl
 
 # 2. Initialize & start local PostgreSQL
 if [ ! -d "$PGDATA" ]; then
@@ -66,7 +63,7 @@ fi
 
 cd api
 if [ ! -x .venv/bin/python ]; then
-  python -m venv .venv
+  python -m venv --system-site-packages .venv
   .venv/bin/python -m pip install --upgrade pip
   .venv/bin/python -m pip install -e ".[dev]"
 fi
