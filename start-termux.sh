@@ -62,10 +62,11 @@ if [ ! -f api/.env ]; then
 fi
 
 cd api
+export ANDROID_API_LEVEL=24
 if [ ! -x .venv/bin/python ]; then
   python -m venv --system-site-packages .venv
   .venv/bin/python -m pip install --upgrade pip setuptools wheel
-  .venv/bin/python -m pip install --no-build-isolation -e ".[dev]"
+  .venv/bin/python -m pip install -e ".[dev]"
 fi
 cd "$ROOT_DIR"
 
