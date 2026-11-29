@@ -141,10 +141,12 @@ def run_neon_action(action: str, client_id: int | None = None) -> dict[str, Any]
                     rcur.execute("DELETE FROM patron_mirror WHERE COALESCE(jsonb_array_length(payload->'orders'), 0) = 0")
                     return {"ok": True, "deleted": rcur.rowcount}
                 if action == "purge_all":
-                    rcur.execute("DELETE FROM patron_mirror")
-                    return {"ok": True, "deleted": rcur.rowcount}
+                    rcur.execute("SELECT COUNT(*) FROM patron_mirror")
+                    cnt = rcur.fetchone()[0]
+                    rcur.execute("TRUNCATE TABLE patron_mirror")
+                    return {"ok": True, "deleted": int(cnt)}
                 if action == "vacuum":
-                    rcur.execute("VACUUM patron_mirror")
+                    rcur.execute("VACUUM FULL patron_mirror")
                     return {"ok": True}
                 if action == "revoke_client" and client_id is not None:
                     rcur.execute("DELETE FROM patron_mirror WHERE client_id = %s", (int(client_id),))

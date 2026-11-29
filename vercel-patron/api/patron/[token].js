@@ -42,7 +42,7 @@ export default async function handler(req, res) {
         detail: 'This order link is no longer active. Please ask the shop for your latest link.',
       });
     }
-    res.setHeader('Cache-Control', 'public, max-age=60');
+    res.setHeader('Cache-Control', 'no-store');
     return res.status(200).json(rows[0].payload);
   } catch (err) {
     console.error('patron lookup error', err);

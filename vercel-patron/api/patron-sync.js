@@ -97,12 +97,13 @@ export default async function handler(req, res) {
   }
 
   if (body.purge_all) {
-    const r = await db.query('DELETE FROM patron_mirror');
-    return res.status(200).json({ ok: true, deleted: r.rowCount || 0 });
+    const countRes = await db.query('SELECT COUNT(*)::int AS c FROM patron_mirror');
+    await db.query('TRUNCATE TABLE patron_mirror');
+    return res.status(200).json({ ok: true, deleted: countRes.rows[0]?.c || 0 });
   }
 
   if (body.vacuum) {
-    await db.query('VACUUM patron_mirror');
+    await db.query('VACUUM FULL patron_mirror');
     return res.status(200).json({ ok: true });
   }
 
