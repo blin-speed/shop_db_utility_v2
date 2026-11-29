@@ -19,10 +19,8 @@ command -v node >/dev/null 2>&1     || NEED_PKGS="$NEED_PKGS nodejs-lts"
 command -v clang >/dev/null 2>&1    || NEED_PKGS="$NEED_PKGS clang"
 
 pkg update -y
-# Install Termux native packages + Rust/maturin so Android builds never invoke rustup
-pkg install -y tur-repo 2>/dev/null || true
-pkg install -y $NEED_PKGS libffi openssl binutils rust python-cryptography 2>/dev/null || pkg install -y $NEED_PKGS libffi openssl rust
-pkg install -y python-pydantic-core python-pydantic 2>/dev/null || true
+# Install Termux native packages + prebuilt maturin/rust/cryptography
+pkg install -y postgresql python nodejs-lts clang binutils libffi openssl rust maturin python-cryptography
 
 # 2. Initialize & start local PostgreSQL
 if [ ! -d "$PGDATA" ]; then
@@ -66,8 +64,8 @@ fi
 cd api
 if [ ! -x .venv/bin/python ]; then
   python -m venv --system-site-packages .venv
-  .venv/bin/python -m pip install --upgrade pip
-  .venv/bin/python -m pip install -e ".[dev]"
+  .venv/bin/python -m pip install --upgrade pip setuptools wheel
+  .venv/bin/python -m pip install --no-build-isolation -e ".[dev]"
 fi
 cd "$ROOT_DIR"
 
