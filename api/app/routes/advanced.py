@@ -1,12 +1,16 @@
 import json
 from pathlib import Path
 import shutil
-from fastapi import APIRouter, Depends, Query
+from typing import Literal
+from urllib.parse import urlparse
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
 from app.auth import require_operator
+from app.config import settings
 from app.db import get_conn
 from app.storage import _sketch_root
+from app.sync import fetch_neon_status, get_sync_prefs, run_neon_action
 
 router = APIRouter(prefix="/api", tags=["advanced"])
 
@@ -14,6 +18,15 @@ router = APIRouter(prefix="/api", tags=["advanced"])
 class ShopSettingsIn(BaseModel):
     name: str
     phone: str = ""
+
+
+class NeonActionIn(BaseModel):
+    action: Literal["prune_empty", "vacuum", "purge_all", "revoke_client"]
+    client_id: int | None = None
+
+
+class NeonSettingsIn(BaseModel):
+    smart_sync: bool
 
 
 @router.get("/advanced/change-log", dependencies=[Depends(require_operator)])
@@ -118,3 +131,52 @@ def clean_cache():
         "deleted_old_backups": deleted_backups,
         "freed_bytes": freed_bytes,
     }
+
+
+def _patron_public_base() -> str:
+    url = (settings.patron_sync_url or "").strip()
+    if url.startswith(("http://", "https://")):
+        p = urlparse(url)
+        return f"{p.scheme}://{p.netloc}"
+    return ""
+
+
+@router.get("/advanced/neon-status", dependencies=[Depends(require_operator)])
+def get_neon_status():
+    with get_conn() as conn:
+        prefs = get_sync_prefs(conn)
+    try:
+        status = fetch_neon_status()
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Could not reach Neon mirror: {exc}") from exc
+    return {**status, "smart_sync": prefs["smart_sync"], "patron_base_url": _patron_public_base()}
+
+
+@router.post("/advanced/neon-action", dependencies=[Depends(require_operator)])
+def post_neon_action(body: NeonActionIn):
+    if body.action == "revoke_client" and body.client_id is None:
+        raise HTTPException(status_code=400, detail="client_id is required")
+    try:
+        return run_neon_action(body.action, body.client_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Neon action failed: {exc}") from exc
+
+
+@router.patch("/advanced/neon-settings", dependencies=[Depends(require_operator)])
+def patch_neon_settings(body: NeonSettingsIn):
+    payload = {"smart_sync": bool(body.smart_sync)}
+    with get_conn() as conn:
+        with conn.transaction():
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    INSERT INTO shop_setting (key, value)
+                    VALUES ('sync_prefs', %s::jsonb)
+                    ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value
+                    RETURNING value
+                    """,
+                    (json.dumps(payload),),
+                )
+                return cur.fetchone()["value"]

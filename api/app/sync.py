@@ -36,6 +36,122 @@ def get_sync_state(conn: Any) -> dict[str, Any]:
     return {"last_synced_at": None, "last_status": "never", "last_error": None}
 
 
+def get_sync_prefs(conn: Any) -> dict[str, Any]:
+    with conn.cursor() as cur:
+        cur.execute("SELECT value FROM shop_setting WHERE key = 'sync_prefs'")
+        row = cur.fetchone()
+        if row and isinstance(row["value"], dict):
+            return {"smart_sync": bool(row["value"].get("smart_sync", True))}
+    return {"smart_sync": True}
+
+
+def _http_headers() -> dict[str, str]:
+    headers = {"Content-Type": "application/json"}
+    if settings.patron_sync_secret:
+        headers["Authorization"] = f"Bearer {settings.patron_sync_secret}"
+    return headers
+
+
+def fetch_neon_status() -> dict[str, Any]:
+    url = (settings.patron_sync_url or "").strip()
+    if not url:
+        return {"configured": False}
+    if url.startswith(("http://", "https://")):
+        sep = "&" if "?" in url else "?"
+        req = urllib.request.Request(f"{url}{sep}action=status", headers=_http_headers(), method="GET")
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        return {"configured": True, **data}
+    if url.startswith(("postgresql://", "postgres://")):
+        with psycopg.connect(url) as remote:
+            with remote.cursor() as rcur:
+                rcur.execute(
+                    """
+                    SELECT pg_database_size(current_database())::bigint,
+                           COALESCE(pg_total_relation_size(to_regclass('public.patron_mirror')), 0)::bigint
+                    """
+                )
+                db_bytes, table_bytes = rcur.fetchone()
+                rcur.execute(
+                    """
+                    SELECT client_id, token, payload->>'client_name',
+                           COALESCE(jsonb_array_length(payload->'orders'), 0)::int,
+                           COALESCE((payload->>'total_due')::numeric, 0)::float8,
+                           pg_column_size(payload)::int,
+                           updated_at
+                    FROM patron_mirror
+                    ORDER BY COALESCE(jsonb_array_length(payload->'orders'), 0) DESC, updated_at DESC, client_id ASC
+                    """
+                )
+                clients = [
+                    {
+                        "client_id": int(r[0]),
+                        "token": r[1],
+                        "client_name": r[2] or "Unknown",
+                        "order_count": int(r[3] or 0),
+                        "total_due": float(r[4] or 0),
+                        "payload_bytes": int(r[5] or 0),
+                        "updated_at": r[6].isoformat() if r[6] else None,
+                    }
+                    for r in rcur.fetchall()
+                ]
+        return {
+            "configured": True,
+            "ok": True,
+            "db_bytes": int(db_bytes or 0),
+            "table_bytes": int(table_bytes or 0),
+            "quota_bytes": 512 * 1024 * 1024,
+            "token_count": len(clients),
+            "total_orders": sum(c["order_count"] for c in clients),
+            "clients": clients,
+        }
+    raise ValueError("Unsupported PATRON_SYNC_URL scheme")
+
+
+def run_neon_action(action: str, client_id: int | None = None) -> dict[str, Any]:
+    url = (settings.patron_sync_url or "").strip()
+    if not url:
+        return {"configured": False}
+    payload: dict[str, Any]
+    if action == "prune_empty":
+        payload = {"prune_empty": True}
+    elif action == "purge_all":
+        payload = {"purge_all": True}
+    elif action == "vacuum":
+        payload = {"vacuum": True}
+    elif action == "revoke_client" and client_id is not None:
+        payload = {"revoke_client_id": int(client_id)}
+    else:
+        raise ValueError("Invalid Neon action")
+
+    if url.startswith(("http://", "https://")):
+        req = urllib.request.Request(
+            url,
+            data=json.dumps(payload).encode("utf-8"),
+            headers=_http_headers(),
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+
+    if url.startswith(("postgresql://", "postgres://")):
+        with psycopg.connect(url, autocommit=True) as remote:
+            with remote.cursor() as rcur:
+                if action == "prune_empty":
+                    rcur.execute("DELETE FROM patron_mirror WHERE COALESCE(jsonb_array_length(payload->'orders'), 0) = 0")
+                    return {"ok": True, "deleted": rcur.rowcount}
+                if action == "purge_all":
+                    rcur.execute("DELETE FROM patron_mirror")
+                    return {"ok": True, "deleted": rcur.rowcount}
+                if action == "vacuum":
+                    rcur.execute("VACUUM patron_mirror")
+                    return {"ok": True}
+                if action == "revoke_client" and client_id is not None:
+                    rcur.execute("DELETE FROM patron_mirror WHERE client_id = %s", (int(client_id),))
+                    return {"ok": True, "deleted": rcur.rowcount}
+    raise ValueError("Unsupported PATRON_SYNC_URL scheme")
+
+
 def _push_to_cloud(records: list[dict[str, Any]], active_tokens: list[str]) -> int:
     url = (settings.patron_sync_url or "").strip()
     if not url:
@@ -155,6 +271,7 @@ def run_sync(conn: Any) -> dict[str, Any]:
     cloud_pushed = 0
     backup_file: str | None = None
     try:
+        smart_sync = get_sync_prefs(conn)["smart_sync"]
         records: list[dict[str, Any]] = []
         active_tokens: list[str] = []
         with conn.cursor() as cur:
@@ -172,6 +289,8 @@ def run_sync(conn: Any) -> dict[str, Any]:
                 cur.execute("SELECT get_patron_view(%s) AS view_data", (c["public_token"],))
                 view = cur.fetchone()["view_data"]
                 if view is not None:
+                    if smart_sync and not (view.get("orders") or []):
+                        continue
                     masked = mask_patron_view(view)
                     out_file = sync_dir / f"patron_{c['client_id']}.json"
                     out_file.write_text(json.dumps(masked, ensure_ascii=False), encoding="utf-8")

@@ -17,6 +17,7 @@ export const queryKeys = {
   statsDues: ['stats', 'dues'],
   changeLog: (entity) => ['advanced', 'changeLog', entity],
   dbSize: ['advanced', 'dbSize'],
+  neonStatus: ['advanced', 'neonStatus'],
   settings: ['settings'],
   patron: (token) => ['patron', token],
 };
