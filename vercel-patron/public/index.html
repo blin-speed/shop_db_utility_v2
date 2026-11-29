@@ -10,9 +10,12 @@
       body { margin: 0; font-family: "Segoe UI", system-ui, sans-serif; background: #f4f4f4; color: #111; }
       .wrap { max-width: 680px; margin: 0 auto; padding: 16px; }
       .card { background: #fff; border: 1px solid #d4d4d4; padding: 12px; margin-bottom: 10px; }
+      .stack > * + * { margin-top: 6px; }
       .row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
       .muted { color: #525252; font-size: 13px; }
       .btn { min-height: 44px; padding: 0 14px; border: 1px solid #767676; background: #e8e8e8; cursor: pointer; font-weight: 600; }
+      .order-card { cursor: pointer; }
+      .order-card:hover { border-color: #767676; }
     </style>
   </head>
   <body>
@@ -23,8 +26,51 @@
       const token = parts[0] === 'p' ? parts[1] : '';
       const orderCode = parts[2] === 'orders' ? parts[3] : '';
 
-      const fmtINR = (v) => v == null ? 'TBD' : '₹' + Number(v).toLocaleString('en-IN');
       const esc = (s) => { const d = document.createElement('div'); d.textContent = s ?? ''; return d.innerHTML; };
+      const fmtINR = (v) => {
+        if (v == null || v === '') return 'TBD';
+        const n = Number(v);
+        if (Number.isNaN(n)) return 'TBD';
+        const sign = n < 0 ? '-' : '';
+        const abs = Math.abs(n);
+        const hasPaise = Math.round(abs * 100) % 100 !== 0;
+        return sign + '₹' + abs.toLocaleString('en-IN', {
+          minimumFractionDigits: hasPaise ? 2 : 0,
+          maximumFractionDigits: hasPaise ? 2 : 0,
+        });
+      };
+      const toIstYmd = (iso) => {
+        const ps = new Intl.DateTimeFormat('en-CA', {
+          timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit',
+        }).formatToParts(new Date(iso));
+        const get = (t) => ps.find((p) => p.type === t)?.value;
+        return `${get('year')}-${get('month')}-${get('day')}`;
+      };
+      const fmtDate = (iso) => {
+        if (!iso) return '—';
+        return new Date(iso).toLocaleDateString('en-IN', {
+          timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric',
+        });
+      };
+      const fmtDue = (iso) => {
+        if (!iso) return 'No due date';
+        const today = toIstYmd(new Date().toISOString());
+        const target = iso.length === 10 ? iso : toIstYmd(iso);
+        const [ty, tm, td] = today.split('-').map(Number);
+        const [dy, dm, dd] = target.split('-').map(Number);
+        const diff = Math.round((Date.UTC(dy, dm - 1, dd) - Date.UTC(ty, tm - 1, td)) / 86400000);
+        if (diff < 0) return `Overdue ${Math.abs(diff)}d`;
+        if (diff === 0) return 'Today';
+        if (diff === 1) return 'Tomorrow';
+        const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+        return `${dd} ${months[dm - 1]}`;
+      };
+      const fmtAsOf = (iso) => {
+        if (!iso) return '';
+        return new Date(iso).toLocaleString('en-IN', {
+          timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit',
+        });
+      };
 
       if (!token) {
         app.innerHTML = '<div class="card">This order link is no longer active. Please ask the shop for your latest link.</div>';
@@ -33,28 +79,47 @@
           .then((r) => r.ok ? r.json() : Promise.reject())
           .then((data) => {
             const shop = esc(data.shop?.name || 'Trayi Fashions');
+            const footerBits = [];
+            if (data.shop?.phone) footerBits.push(`${shop} · ${esc(data.shop.phone)}`);
+            if (data.as_of) footerBits.push(`Last updated ${esc(fmtAsOf(data.as_of))}`);
+            const footer = footerBits.length ? `<div class="muted" style="padding-top:8px">${footerBits.join(' · ')}</div>` : '';
+
             if (orderCode) {
               const o = (data.orders || []).find((x) => x.order_code === orderCode);
-              if (!o) { app.innerHTML = '<div class="card">Order not found.</div>'; return; }
+              if (!o) { app.innerHTML = '<div class="card">Order not found.</div>' + footer; return; }
+              const summaryRows = [
+                `<div class="row"><span>Placed</span><strong>${esc(fmtDate(o.order_date))}</strong></div>`,
+                o.total != null ? `<div class="row"><span>Total</span><strong>${esc(fmtINR(o.total))}</strong></div>` : '',
+                Number(o.advance || 0) > 0 ? `<div class="row"><span>Advance</span><strong>${esc(fmtINR(o.advance))}</strong></div>` : '',
+                `<div class="row"><span>Due</span><strong>${o.price_pending || o.due == null ? 'TBD' : esc(fmtINR(o.due))}</strong></div>`,
+              ].filter(Boolean).join('');
               const rows = (o.garments || []).map((g) =>
-                `<div class="card row"><div><strong>${esc(g.type)}</strong><div class="muted">${esc(g.status)}</div></div>${o.show_garment_costs ? `<strong>${fmtINR(g.cost)}</strong>` : ''}</div>`
+                `<div class="card row"><div><strong>${esc(g.type)}</strong><div class="muted">${esc(g.status)} · ${esc(fmtDue(g.due_date))}</div></div>${o.show_garment_costs ? `<strong>${esc(fmtINR(g.cost))}</strong>` : ''}</div>`
               ).join('');
               app.innerHTML = `<div class="row" style="margin-bottom:12px"><button class="btn" onclick="location.href='/p/${encodeURIComponent(token)}'">← Back</button><h2>Order ${esc(o.order_code)}</h2></div>`
-                + `<div class="card row"><span>Due</span><strong>${o.price_pending || o.due == null ? 'TBD' : fmtINR(o.due)}</strong></div>`
-                + rows;
+                + `<div class="card stack">${summaryRows}</div>`
+                + rows
+                + footer;
               return;
             }
             const hasPending = (data.orders || []).some((o) => o.price_pending || o.due == null);
-            const totalDue = hasPending && Number(data.total_due || 0) === 0 ? 'TBD' : fmtINR(data.total_due);
-            const cards = (data.orders || []).map((o) =>
-              `<div class="card" style="cursor:pointer" onclick="location.href='/p/${encodeURIComponent(token)}/orders/${encodeURIComponent(o.order_code)}'">`
-              + `<div class="row"><strong>Order ${esc(o.order_code)}</strong><span>${o.price_pending || o.due == null ? 'Due: TBD' : 'Due: ' + fmtINR(o.due)}</span></div>`
-              + (o.garments || []).map((g) => `<div class="row muted"><span>${esc(g.type)}</span><span>${esc(g.status)}</span></div>`).join('')
-              + `</div>`
-            ).join('');
-            app.innerHTML = `<h2>${shop}</h2><div class="card row"><span>Hello, <strong>${esc(data.client_name)}</strong></span><strong>${totalDue}</strong></div>`
+            const totalDue = hasPending && Number(data.total_due || 0) === 0
+              ? 'TBD'
+              : hasPending
+                ? `${fmtINR(data.total_due)} + TBD`
+                : fmtINR(data.total_due);
+            const cards = (data.orders || []).map((o) => {
+              const gCount = (o.garments || []).length;
+              return `<div class="card stack order-card" onclick="location.href='/p/${encodeURIComponent(token)}/orders/${encodeURIComponent(o.order_code)}'">`
+                + `<div class="row"><strong>Order ${esc(o.order_code)}</strong><span class="muted">${esc(fmtDate(o.order_date))}</span></div>`
+                + `<div class="row"><span>${gCount} garment${gCount === 1 ? '' : 's'}</span><strong>${o.price_pending || o.due == null ? 'Due: TBD' : 'Due: ' + esc(fmtINR(o.due))}</strong></div>`
+                + (o.garments || []).map((g) => `<div class="row muted"><span>${esc(g.type)}</span><span>${esc(g.status)} · ${esc(fmtDue(g.due_date))}</span></div>`).join('')
+                + `</div>`;
+            }).join('');
+            app.innerHTML = `<h2>${shop}</h2>`
+              + `<div class="card stack"><div>Hello, <strong>${esc(data.client_name)}</strong></div><div class="row"><span>Total due</span><strong style="font-size:22px">${esc(totalDue)}</strong></div></div>`
               + (cards || '<div class="card muted">No active orders right now.</div>')
-              + (data.shop?.phone ? `<div class="muted">Contact ${shop}: ${esc(data.shop.phone)}</div>` : '');
+              + footer;
           })
           .catch(() => {
             app.innerHTML = '<div class="card">This order link is no longer active. Please ask the shop for your latest link.</div>';

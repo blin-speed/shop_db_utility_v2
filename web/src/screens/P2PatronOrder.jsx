@@ -68,13 +68,13 @@ export function P2PatronOrder() {
               <span>Placed</span>
               <strong>{formatDateShort(order.order_date)}</strong>
             </div>
-            {order.show_garment_costs && order.total != null && (
+            {order.total != null && (
               <div className="row-between">
                 <span>Total</span>
                 <strong>{formatINR(order.total)}</strong>
               </div>
             )}
-            {order.show_garment_costs && order.advance > 0 && (
+            {Number(order.advance || 0) > 0 && (
               <div className="row-between">
                 <span>Advance</span>
                 <strong>{formatINR(order.advance)}</strong>
