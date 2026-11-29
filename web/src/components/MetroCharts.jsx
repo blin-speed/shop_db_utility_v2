@@ -13,10 +13,15 @@ export function MetroLineChart({
     return <p className="metro-helper">No data in this period yet.</p>;
   }
 
-  const w = 360;
-  const h = 156;
-  const padX = 14;
-  const padY = 18;
+  const w = 400;
+  const h = 180;
+  const padLeft = 52;
+  const padRight = 14;
+  const padTop = 16;
+  const padBottom = 26;
+  const plotW = w - padLeft - padRight;
+  const plotH = h - padTop - padBottom;
+
   const allVals = [
     ...series.map((p) => Number(p.value || 0)),
     ...compareSeries.map((p) => Number(p.value || 0)),
@@ -27,9 +32,9 @@ export function MetroLineChart({
     pts.map((p, idx) => {
       const x =
         pts.length === 1
-          ? w / 2
-          : padX + (idx / (pts.length - 1)) * (w - padX * 2);
-      const y = h - padY - (Number(p.value || 0) / maxVal) * (h - padY * 2);
+          ? padLeft + plotW / 2
+          : padLeft + (idx / (pts.length - 1)) * plotW;
+      const y = padTop + plotH - (Number(p.value || 0) / maxVal) * plotH;
       return { x, y, day: p.day, value: p.value };
     });
 
@@ -37,12 +42,32 @@ export function MetroLineChart({
   const cmpPts = toCoords(compareSeries);
   const polyline = mainPts.map((p) => `${p.x},${p.y}`).join(' ');
   const cmpPolyline = cmpPts.map((p) => `${p.x},${p.y}`).join(' ');
+  const baseY = padTop + plotH;
   const areaPoints =
     mainPts.length > 1
-      ? `${mainPts[0].x},${h - padY} ${polyline} ${mainPts[mainPts.length - 1].x},${h - padY}`
+      ? `${mainPts[0].x},${baseY} ${polyline} ${mainPts[mainPts.length - 1].x},${baseY}`
       : '';
 
   const active = selectedIdx !== null ? mainPts[selectedIdx] : mainPts[mainPts.length - 1];
+  const yTicks = [0, 0.5, 1];
+  const xLabelIndices =
+    mainPts.length <= 1
+      ? [0]
+      : mainPts.length === 2
+        ? [0, 1]
+        : [0, Math.floor((mainPts.length - 1) / 2), mainPts.length - 1];
+
+  const shortDay = (iso) => {
+    const parts = String(iso).split('-');
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    if (parts.length === 2) {
+      return `${months[Number(parts[1]) - 1] || parts[1]} '${parts[0].slice(2)}`;
+    }
+    if (parts.length === 3) {
+      return `${Number(parts[2])} ${months[Number(parts[1]) - 1] || parts[1]}`;
+    }
+    return iso;
+  };
 
   return (
     <div className="stack-sm">
@@ -54,18 +79,46 @@ export function MetroLineChart({
           </linearGradient>
         </defs>
 
-        {[0, 0.25, 0.5, 0.75, 1].map((f) => {
-          const gy = h - padY - f * (h - padY * 2);
+        {yTicks.map((f) => {
+          const gy = padTop + plotH - f * plotH;
+          const labelVal = Math.round(maxVal * f);
           return (
-            <line
-              key={f}
-              x1={padX}
-              x2={w - padX}
-              y1={gy}
-              y2={gy}
-              stroke="var(--border-subtle)"
-              strokeWidth="1"
-            />
+            <g key={f}>
+              <line
+                x1={padLeft}
+                x2={w - padRight}
+                y1={gy}
+                y2={gy}
+                stroke="var(--border-subtle)"
+                strokeWidth="1"
+              />
+              <text
+                x={padLeft - 6}
+                y={gy + 3}
+                textAnchor="end"
+                fontSize="9"
+                fill="var(--ink-secondary)"
+              >
+                {formatValue(labelVal)}
+              </text>
+            </g>
+          );
+        })}
+
+        {xLabelIndices.map((idx) => {
+          const pt = mainPts[idx];
+          if (!pt) return null;
+          return (
+            <text
+              key={idx}
+              x={pt.x}
+              y={h - 6}
+              textAnchor={idx === 0 ? 'start' : idx === mainPts.length - 1 ? 'end' : 'middle'}
+              fontSize="9"
+              fill="var(--ink-secondary)"
+            >
+              {shortDay(pt.day)}
+            </text>
           );
         })}
 
@@ -91,8 +144,8 @@ export function MetroLineChart({
           <line
             x1={active.x}
             x2={active.x}
-            y1={padY}
-            y2={h - padY}
+            y1={padTop}
+            y2={baseY}
             stroke={color}
             strokeOpacity="0.35"
             strokeWidth="1"
@@ -114,12 +167,13 @@ export function MetroLineChart({
           />
         ))}
       </svg>
-      {active && (
-        <div className="row-between metro-helper">
-          <span>{selectedIdx !== null ? 'Selected' : 'Latest'}: {active.day}</span>
-          <strong style={{ color: 'var(--ink-primary)' }}>{formatValue(active.value)}</strong>
-        </div>
-      )}
+      <div className="row-between metro-helper">
+        <span>
+          {active ? `${selectedIdx !== null ? 'Selected' : 'Latest'}: ${shortDay(active.day)}` : ''}
+          {compareSeries.length > 0 ? ' · Dashed: prior year' : ''}
+        </span>
+        {active && <strong style={{ color: 'var(--ink-primary)' }}>{formatValue(active.value)}</strong>}
+      </div>
     </div>
   );
 }

@@ -28,7 +28,7 @@ export function S14DeliveryPicker() {
 
   return (
     <div className="app-shell metro-turnstile-in">
-      <AppHeader title="Deliver and pay" backTo="/" showHome />
+      <AppHeader title="Commence delivery" backTo="/" showHome />
       <div className="stack-md">
         <input
           className="metro-input"

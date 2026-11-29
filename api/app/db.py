@@ -15,9 +15,10 @@ def init_pool(dsn: str | None = None) -> ConnectionPool:
         _pool.close()
     _pool = ConnectionPool(
         conninfo=dsn or settings.database_url,
-        min_size=1,
+        min_size=0,
         max_size=10,
-        kwargs={"row_factory": dict_row},
+        timeout=3.0,
+        kwargs={"row_factory": dict_row, "connect_timeout": 3},
         open=True,
     )
     return _pool

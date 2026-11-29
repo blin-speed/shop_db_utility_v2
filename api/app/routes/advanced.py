@@ -1,9 +1,12 @@
 import json
+from pathlib import Path
+import shutil
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
 
 from app.auth import require_operator
 from app.db import get_conn
+from app.storage import _sketch_root
 
 router = APIRouter(prefix="/api", tags=["advanced"])
 
@@ -81,3 +84,37 @@ def update_settings(body: ShopSettingsIn):
                     (json.dumps(payload),),
                 )
                 return cur.fetchone()["value"]
+
+
+@router.post("/advanced/clean-cache", dependencies=[Depends(require_operator)])
+def clean_cache():
+    """Safely remove transient sync snapshots and old backups (keeps 3 newest backups and all sketches)."""
+    root = _sketch_root()
+    freed_bytes = 0
+    deleted_sync = 0
+    deleted_backups = 0
+
+    sync_dir = root / "_sync"
+    if sync_dir.is_dir():
+        for f in sync_dir.glob("*.json"):
+            freed_bytes += f.stat().st_size
+            f.unlink(missing_ok=True)
+            deleted_sync += 1
+
+    backup_dir = root / "_backups"
+    if backup_dir.is_dir():
+        dumps = sorted(backup_dir.glob("*.dump*"), key=lambda p: p.stat().st_mtime, reverse=True)
+        for old in dumps[3:]:
+            freed_bytes += old.stat().st_size
+            old.unlink(missing_ok=True)
+            deleted_backups += 1
+
+    pytest_cache = Path(__file__).resolve().parents[2] / ".pytest_cache"
+    if pytest_cache.is_dir():
+        shutil.rmtree(pytest_cache, ignore_errors=True)
+
+    return {
+        "deleted_sync_files": deleted_sync,
+        "deleted_old_backups": deleted_backups,
+        "freed_bytes": freed_bytes,
+    }

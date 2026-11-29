@@ -1,6 +1,23 @@
+from datetime import datetime, timezone, timedelta
 from typing import Any, Literal
 from uuid import UUID
 from pydantic import BaseModel, Field, field_validator
+
+_IST = timezone(timedelta(hours=5, minutes=30))
+
+
+def _validate_not_past_due(v: str | None) -> str | None:
+    if not v:
+        return v
+    date_part = str(v).strip()[:10]
+    try:
+        parsed = datetime.strptime(date_part, "%Y-%m-%d").date()
+    except ValueError:
+        raise ValueError("Invalid due date format")
+    today_ist = datetime.now(_IST).date()
+    if parsed < today_ist:
+        raise ValueError("Due date cannot be in the past.")
+    return v
 
 
 class NewClientIn(BaseModel):
@@ -26,12 +43,17 @@ class ClientUpdateIn(BaseModel):
 
 class OrderGarmentIn(BaseModel):
     garment_type_id: int
-    work_type: Literal["New", "Alteration", "Repair"]
+    work_type: Literal["New", "Alteration"]
     due_date: str | None = None
     cost: float | None = Field(default=None, ge=0)
     measurements: dict[str, Any] = Field(default_factory=dict)
     details: str | None = None
     sketches: list[dict[str, Any]] | None = None
+
+    @field_validator("due_date")
+    @classmethod
+    def check_due_date(cls, v: str | None) -> str | None:
+        return _validate_not_past_due(v)
 
 
 class OrderAdvanceIn(BaseModel):
@@ -72,8 +94,13 @@ class GarmentPatchIn(BaseModel):
     details: str | None = None
     measurements: dict[str, Any] | None = None
     sketches: list[dict[str, Any]] | None = None
-    work_type: Literal["New", "Alteration", "Repair"] | None = None
+    work_type: Literal["New", "Alteration"] | None = None
     garment_type_id: int | None = None
+
+    @field_validator("due_date")
+    @classmethod
+    def check_due_date(cls, v: str | None) -> str | None:
+        return _validate_not_past_due(v)
 
     @field_validator("garment_cost")
     @classmethod

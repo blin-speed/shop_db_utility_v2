@@ -22,80 +22,116 @@ def _day_period_clause(day_col: str, period: str) -> str:
     return "TRUE"
 
 
+def _bucketed_series(cur, period: str, prior_year: bool = False) -> dict[str, list[dict]]:
+    if period == "month":
+        cur.execute(
+            """
+            WITH days AS (
+              SELECT generate_series(
+                date_trunc('month', now() AT TIME ZONE 'Asia/Kolkata')::date,
+                (now() AT TIME ZONE 'Asia/Kolkata')::date,
+                interval '1 day'
+              )::date AS bucket
+            ),
+            e AS (SELECT day AS bucket, sum(net_received) AS v FROM stats_money_by_day GROUP BY 1),
+            d AS (SELECT day AS bucket, sum(garments) AS v FROM stats_garments_delivered_by_day GROUP BY 1),
+            o AS (SELECT day AS bucket, sum(orders) AS v FROM stats_orders_by_day GROUP BY 1)
+            SELECT
+              days.bucket::text AS day,
+              coalesce(e.v, 0)::float8 AS earnings,
+              coalesce(d.v, 0)::int AS deliveries,
+              coalesce(o.v, 0)::int AS orders
+            FROM days
+            LEFT JOIN e ON e.bucket = days.bucket
+            LEFT JOIN d ON d.bucket = days.bucket
+            LEFT JOIN o ON o.bucket = days.bucket
+            ORDER BY days.bucket ASC
+            """
+        )
+    elif period == "year":
+        offset = "- interval '1 year'" if prior_year else ""
+        cur.execute(
+            f"""
+            WITH months AS (
+              SELECT generate_series(
+                (date_trunc('year', now() AT TIME ZONE 'Asia/Kolkata')::date {offset}),
+                (date_trunc('year', now() AT TIME ZONE 'Asia/Kolkata')::date {offset} + interval '11 months'),
+                interval '1 month'
+              )::date AS bucket
+            ),
+            e AS (SELECT date_trunc('month', day)::date AS bucket, sum(net_received) AS v FROM stats_money_by_day GROUP BY 1),
+            d AS (SELECT date_trunc('month', day)::date AS bucket, sum(garments) AS v FROM stats_garments_delivered_by_day GROUP BY 1),
+            o AS (SELECT date_trunc('month', day)::date AS bucket, sum(orders) AS v FROM stats_orders_by_day GROUP BY 1)
+            SELECT
+              to_char(months.bucket, 'YYYY-MM') AS day,
+              coalesce(e.v, 0)::float8 AS earnings,
+              coalesce(d.v, 0)::int AS deliveries,
+              coalesce(o.v, 0)::int AS orders
+            FROM months
+            LEFT JOIN e ON e.bucket = months.bucket
+            LEFT JOIN d ON d.bucket = months.bucket
+            LEFT JOIN o ON o.bucket = months.bucket
+            ORDER BY months.bucket ASC
+            """
+        )
+    else:
+        cur.execute(
+            """
+            WITH bounds AS (
+              SELECT
+                coalesce(
+                  least(
+                    (SELECT min(date_trunc('month', day)::date) FROM stats_money_by_day),
+                    (SELECT min(date_trunc('month', day)::date) FROM stats_garments_delivered_by_day),
+                    (SELECT min(date_trunc('month', day)::date) FROM stats_orders_by_day)
+                  ),
+                  date_trunc('month', now() AT TIME ZONE 'Asia/Kolkata')::date
+                ) AS min_m,
+                date_trunc('month', now() AT TIME ZONE 'Asia/Kolkata')::date AS max_m
+            ),
+            months AS (
+              SELECT generate_series(bounds.min_m, bounds.max_m, interval '1 month')::date AS bucket
+              FROM bounds
+            ),
+            e AS (SELECT date_trunc('month', day)::date AS bucket, sum(net_received) AS v FROM stats_money_by_day GROUP BY 1),
+            d AS (SELECT date_trunc('month', day)::date AS bucket, sum(garments) AS v FROM stats_garments_delivered_by_day GROUP BY 1),
+            o AS (SELECT date_trunc('month', day)::date AS bucket, sum(orders) AS v FROM stats_orders_by_day GROUP BY 1)
+            SELECT
+              to_char(months.bucket, 'YYYY-MM') AS day,
+              coalesce(e.v, 0)::float8 AS earnings,
+              coalesce(d.v, 0)::int AS deliveries,
+              coalesce(o.v, 0)::int AS orders
+            FROM months
+            LEFT JOIN e ON e.bucket = months.bucket
+            LEFT JOIN d ON d.bucket = months.bucket
+            LEFT JOIN o ON o.bucket = months.bucket
+            ORDER BY months.bucket ASC
+            """
+        )
+    rows = cur.fetchall()
+    return {
+        "earnings": [{"day": r["day"], "value": r["earnings"]} for r in rows],
+        "deliveries": [{"day": r["day"], "value": r["deliveries"]} for r in rows],
+        "orders": [{"day": r["day"], "value": r["orders"]} for r in rows],
+    }
+
+
 @router.get("/overview", dependencies=[Depends(require_operator)])
 def stats_overview(period: str = Query(default="month", pattern="^(month|year|all)$")):
-    day_filter = _day_period_clause("day", period)
     p_filter = _period_clause("p.date", period)
     g_filter = _period_clause("g.first_delivered_at", period)
     o_filter = _period_clause("o.order_date", period)
 
     with get_conn() as conn:
         with conn.cursor() as cur:
-            cur.execute(
-                f"""
-                SELECT day::text AS day, coalesce(sum(net_received), 0)::float8 AS value
-                FROM stats_money_by_day
-                WHERE {day_filter}
-                GROUP BY day
-                ORDER BY day ASC
-                """
-            )
-            earnings_series = cur.fetchall()
-
-            cur.execute(
-                f"""
-                SELECT day::text AS day, coalesce(sum(garments), 0)::int AS value
-                FROM stats_garments_delivered_by_day
-                WHERE {day_filter}
-                GROUP BY day
-                ORDER BY day ASC
-                """
-            )
-            deliveries_series = cur.fetchall()
-
-            cur.execute(
-                f"""
-                SELECT day::text AS day, coalesce(sum(orders), 0)::int AS value
-                FROM stats_orders_by_day
-                WHERE {day_filter}
-                GROUP BY day
-                ORDER BY day ASC
-                """
-            )
-            orders_series = cur.fetchall()
+            main_series = _bucketed_series(cur, period, prior_year=False)
+            earnings_series = main_series["earnings"]
+            deliveries_series = main_series["deliveries"]
+            orders_series = main_series["orders"]
 
             compare_series = None
             if period == "year":
-                prior_clause = (
-                    "day >= (date_trunc('year', now() AT TIME ZONE 'Asia/Kolkata')::date - interval '1 year') "
-                    "AND day < date_trunc('year', now() AT TIME ZONE 'Asia/Kolkata')::date"
-                )
-                cur.execute(
-                    f"""
-                    SELECT day::text AS day, coalesce(sum(net_received), 0)::float8 AS value
-                    FROM stats_money_by_day WHERE {prior_clause} GROUP BY day ORDER BY day ASC
-                    """
-                )
-                c_earn = cur.fetchall()
-                cur.execute(
-                    f"""
-                    SELECT day::text AS day, coalesce(sum(garments), 0)::int AS value
-                    FROM stats_garments_delivered_by_day WHERE {prior_clause} GROUP BY day ORDER BY day ASC
-                    """
-                )
-                c_del = cur.fetchall()
-                cur.execute(
-                    f"""
-                    SELECT day::text AS day, coalesce(sum(orders), 0)::int AS value
-                    FROM stats_orders_by_day WHERE {prior_clause} GROUP BY day ORDER BY day ASC
-                    """
-                )
-                c_ord = cur.fetchall()
-                compare_series = {
-                    "earnings": c_earn,
-                    "deliveries": c_del,
-                    "orders": c_ord,
-                }
+                compare_series = _bucketed_series(cur, "year", prior_year=True)
 
             cur.execute("SELECT coalesce(sum(due), 0)::float8 AS dues FROM order_allocation")
             outstanding_dues = float(cur.fetchone()["dues"])

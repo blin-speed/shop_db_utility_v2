@@ -67,6 +67,17 @@ export function S19Advanced() {
     onError: (err) => setToast({ message: err?.detail || 'Sync failed.' }),
   });
 
+  const cleanMut = useMutation({
+    mutationFn: () => apiFetch('/api/advanced/clean-cache', { method: 'POST' }),
+    onSuccess: (res) => {
+      const kb = Math.round((res.freed_bytes || 0) / 1024);
+      setToast({
+        message: `Cleaned ${res.deleted_sync_files} sync cache file(s) and ${res.deleted_old_backups} old backup(s) (${kb} KB freed).`,
+      });
+    },
+    onError: (err) => setToast({ message: err?.detail || 'Could not clean cache.' }),
+  });
+
   const logout = async () => {
     await apiFetch('/api/auth/logout', { method: 'POST' });
     await queryClient.invalidateQueries({ queryKey: queryKeys.authStatus });
@@ -135,6 +146,21 @@ export function S19Advanced() {
         <div className="metro-surface row-between">
           <span className="metro-label" style={{ margin: 0 }}>Database size</span>
           <strong>{mb} MB</strong>
+        </div>
+
+        <div className="metro-surface row-between">
+          <div>
+            <div className="metro-label" style={{ margin: 0 }}>Residual cache &amp; old backups</div>
+            <div className="metro-helper">Clears sync cache &amp; keeps 3 newest DB backups (sketches untouched).</div>
+          </div>
+          <button
+            type="button"
+            className="metro-btn"
+            disabled={cleanMut.isPending}
+            onClick={() => cleanMut.mutate()}
+          >
+            {cleanMut.isPending ? 'Cleaning…' : 'Clean'}
+          </button>
         </div>
 
         <div className="metro-surface stack-sm">

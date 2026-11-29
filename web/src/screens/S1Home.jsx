@@ -81,7 +81,7 @@ export function S1Home() {
           <span className="metro-tile-sub">Take measurements &amp; sketches</span>
         </Tile>
 
-        {/* 2. Orders (Live Flip) */}
+        {/* 2. Active Orders (Live Flip) */}
         <LiveTile
           color="var(--tile-ready)"
           mode="flip"
@@ -91,7 +91,10 @@ export function S1Home() {
           front={
             <>
               <span className="metro-tile-value">{home?.active_orders ?? '—'}</span>
-              <span className="metro-tile-title">Orders</span>
+              <div>
+                <div className="metro-tile-title">Active orders</div>
+                <div className="metro-tile-sub">In workshop</div>
+              </div>
             </>
           }
           back={
@@ -112,9 +115,12 @@ export function S1Home() {
           front={
             <>
               <span className="metro-tile-value">{home?.due_today ?? '—'}</span>
-              <span className="metro-tile-title">
-                {home?.overdue > 0 ? `Due (${home.overdue} late)` : 'Due today'}
-              </span>
+              <div>
+                <div className="metro-tile-title">
+                  {home?.overdue > 0 ? `Due (${home.overdue} late)` : 'Due today'}
+                </div>
+                <div className="metro-tile-sub">Garments due</div>
+              </div>
             </>
           }
           back={
@@ -125,7 +131,7 @@ export function S1Home() {
           }
         />
 
-        {/* 4. Ready (Live Flip) */}
+        {/* 4. Ready for pickup (Live Flip) */}
         <LiveTile
           color="var(--tile-success)"
           mode="flip"
@@ -135,18 +141,21 @@ export function S1Home() {
           front={
             <>
               <span className="metro-tile-value">{home?.ready_garments ?? '—'}</span>
-              <span className="metro-tile-title">Ready</span>
+              <div>
+                <div className="metro-tile-title">Ready for pickup</div>
+                <div className="metro-tile-sub">Trial / Ready items</div>
+              </div>
             </>
           }
           back={
             <>
-              <span className="metro-tile-title">Trial / Ready</span>
+              <span className="metro-tile-title">Ready customers</span>
               <span className="metro-tile-sub">{home?.ready_snippet || '—'}</span>
             </>
           }
         />
 
-        {/* 5. Deliver and pay (Live Peek) */}
+        {/* 5. Commence delivery (Live Peek) */}
         <LiveTile
           color="var(--tile-trial)"
           mode="peek"
@@ -156,7 +165,10 @@ export function S1Home() {
           front={
             <>
               <span className="metro-tile-value">{home?.clients_waiting ?? '—'}</span>
-              <span className="metro-tile-title">Deliver and pay</span>
+              <div>
+                <div className="metro-tile-title">Commence delivery</div>
+                <div className="metro-tile-sub">Handover &amp; pay</div>
+              </div>
             </>
           }
           back={

@@ -1,4 +1,4 @@
-﻿$ErrorActionPreference = "Stop"
+$ErrorActionPreference = "Stop"
 
 $RootDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 Set-Location $RootDir
@@ -13,7 +13,12 @@ foreach ($tool in @("docker", "python", "node", "npm")) {
     }
 }
 
-# 2. Ensure Docker Postgres 16 container is running
+# 2. Ensure Docker daemon & Postgres 16 container are running
+docker info 2>$null | Out-Null
+if ($LASTEXITCODE -ne 0) {
+    Write-Error "Docker is not running. Please start Docker Desktop first and re-run .\start-dev.ps1."
+    exit 1
+}
 $pgExists = docker ps -a --format "{{.Names}}" | Where-Object { $_ -eq "tailor-pg" }
 if (-not $pgExists) {
     Write-Host "[1/4] Creating Postgres 16 container (tailor-pg)..." -ForegroundColor Yellow

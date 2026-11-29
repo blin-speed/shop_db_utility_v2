@@ -1,0 +1,14 @@
+{
+  "name": "trayi-fashions-patron-portal",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "build": "node --check api/patron/[token].js && node --check api/patron-sync.js"
+  },
+  "dependencies": {
+    "@neon/config": "^1.14.8",
+    "@neon/env": "^2.1.11",
+    "pg": "^8.13.1"
+  }
+}

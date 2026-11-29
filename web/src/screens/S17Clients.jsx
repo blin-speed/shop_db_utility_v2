@@ -111,6 +111,11 @@ export function S17ClientsList() {
           <input className="metro-input" placeholder="Name *" value={name} onChange={(e) => setName(e.target.value)} />
           <input className="metro-input" placeholder="Phone" value={phone} onChange={(e) => setPhone(e.target.value)} />
           <input className="metro-input" placeholder="Address" value={address} onChange={(e) => setAddress(e.target.value)} />
+          {name.trim() && !phone.trim() && !address.trim() && (
+            <div className="metro-banner metro-banner-warn" style={{ margin: 0 }}>
+              Name-only profile: no phone or address entered.
+            </div>
+          )}
         </div>
       </ConfirmDialog>
 
@@ -127,6 +132,12 @@ export function S17ClientDetail() {
   const [rotateOpen, setRotateOpen] = useState(false);
   const [anonOpen, setAnonOpen] = useState(false);
   const [toast, setToast] = useState(null);
+
+  const { data: auth } = useQuery({
+    queryKey: queryKeys.authStatus,
+    queryFn: () => apiFetch('/api/auth/status'),
+  });
+  const patronBaseUrl = auth?.patron_base_url || '';
 
   const { data: client, isLoading } = useQuery({
     queryKey: queryKeys.client(id),
@@ -156,11 +167,11 @@ export function S17ClientDetail() {
         ['orders'],
         ['advanced', 'changeLog'],
       ]);
-      setToast({ message: 'Customer details anonymised.' });
+      setToast({ message: 'Customer archived.' });
     },
     onError: (err) => {
       setAnonOpen(false);
-      setToast({ message: err?.detail || 'Could not anonymise.' });
+      setToast({ message: err?.detail || 'Could not archive customer.' });
     },
   });
 
@@ -204,6 +215,7 @@ export function S17ClientDetail() {
                   const res = await sharePatronLink({
                     token: client.public_token,
                     clientName: client.client_name,
+                    baseUrl: patronBaseUrl,
                   });
                   setToast({ message: res === 'copied' ? 'Customer link copied.' : 'Share sheet opened.' });
                 }}
@@ -216,6 +228,7 @@ export function S17ClientDetail() {
                   phone: client.phone_no,
                   token: client.public_token,
                   clientName: client.client_name,
+                  baseUrl: patronBaseUrl,
                 })}
                 target="_blank"
                 rel="noopener noreferrer"
@@ -229,7 +242,7 @@ export function S17ClientDetail() {
           </button>
           {!client.anonymised_at && (
             <button type="button" className="metro-btn metro-btn-danger" onClick={() => setAnonOpen(true)}>
-              Anonymise
+              Archive
             </button>
           )}
         </div>
@@ -267,11 +280,11 @@ export function S17ClientDetail() {
 
       <ConfirmDialog
         open={anonOpen}
-        title="Anonymise customer?"
-        message={`Remove ${client.client_name}'s name, phone, and address? Past payment totals will stay so your books remain accurate. Type ANONYMISE to confirm.`}
-        confirmLabel="Anonymise"
+        title="Archive customer?"
+        message={`Remove ${client.client_name}'s name, phone, and address? Past payment totals will stay so your books remain accurate. Type ARCHIVE to confirm.`}
+        confirmLabel="Archive"
         danger
-        requireTextMatch="ANONYMISE"
+        requireTextMatch="ARCHIVE"
         onConfirm={() => anonMut.mutate()}
         onCancel={() => setAnonOpen(false)}
       />

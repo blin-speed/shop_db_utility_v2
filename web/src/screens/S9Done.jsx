@@ -15,11 +15,18 @@ export function S9Done() {
   const { state } = useLocation();
   const [toast, setToast] = useState(null);
 
+  const { data: auth } = useQuery({
+    queryKey: queryKeys.authStatus,
+    queryFn: () => apiFetch('/api/auth/status'),
+  });
+
   const { data: order } = useQuery({
     queryKey: queryKeys.order(id),
     queryFn: () => apiFetch(`/api/orders/${id}`),
     enabled: !state?.public_token,
   });
+
+  const patronBaseUrl = auth?.patron_base_url || '';
 
   const info = {
     order_id: state?.order_id ?? order?.order_id,
@@ -35,6 +42,7 @@ export function S9Done() {
       token: info.public_token,
       clientName: info.client_name,
       orderId: info.order_code,
+      baseUrl: patronBaseUrl,
     });
     setToast({
       message: res === 'copied' ? 'Customer link copied.' : 'Share sheet opened.',
@@ -79,6 +87,7 @@ export function S9Done() {
               token: info.public_token,
               clientName: info.client_name,
               orderId: info.order_code,
+              baseUrl: patronBaseUrl,
             })}
             target="_blank"
             rel="noopener noreferrer"

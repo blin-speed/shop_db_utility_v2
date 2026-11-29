@@ -16,6 +16,7 @@ def list_orders(
     client_id: int | None = Query(default=None),
     completed: bool | None = Query(default=None),
     ready: bool | None = Query(default=None),
+    cancelled: bool | None = Query(default=None),
 ):
     conditions = ["o.deleted_at IS NULL"]
     params: list = []
@@ -24,7 +25,9 @@ def list_orders(
         conditions.append("o.client_id = %s")
         params.append(client_id)
 
-    if completed is True:
+    if cancelled is True:
+        conditions.append("o.status = 'Cancelled'")
+    elif completed is True:
         conditions.append("o.status = 'Delivered'")
     elif completed is False:
         conditions.append("o.status = 'Active'")
@@ -55,7 +58,10 @@ def list_orders(
             """
             ond.next_due IS NOT NULL
             AND (ond.next_due AT TIME ZONE 'Asia/Kolkata')::date
-             <= ((now() AT TIME ZONE 'Asia/Kolkata')::date + 7)
+             <= (
+               (now() AT TIME ZONE 'Asia/Kolkata')::date
+               + (6 - extract(dow FROM (now() AT TIME ZONE 'Asia/Kolkata')::date)::int)
+             )
             """
         )
     elif due == "month":

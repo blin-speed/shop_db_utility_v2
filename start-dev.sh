@@ -14,6 +14,10 @@ for tool in docker python3 node npm; do
 done
 
 # 1. Postgres 16 in Docker
+if ! docker info >/dev/null 2>&1; then
+  echo "Docker is not running. Please start Docker first and re-run ./start-dev.sh." >&2
+  exit 1
+fi
 if ! docker ps -a --format '{{.Names}}' | grep -qx 'tailor-pg'; then
   echo "[1/4] Creating Postgres 16 container (tailor-pg)..."
   docker run -d --name tailor-pg -p 5432:5432 -e POSTGRES_PASSWORD=dev postgres:16 >/dev/null

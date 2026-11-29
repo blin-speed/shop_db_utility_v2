@@ -190,7 +190,6 @@ export function S5GarmentsDraft() {
                   >
                     <option value="New">New</option>
                     <option value="Alteration">Alteration</option>
-                    <option value="Repair">Repair</option>
                   </select>
                 </div>
               </div>

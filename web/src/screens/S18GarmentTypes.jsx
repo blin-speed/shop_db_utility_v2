@@ -50,21 +50,22 @@ export function S18GarmentTypes() {
 
   const saveMut = useMutation({
     mutationFn: () => {
+      const normalizedFields = ensureUniqueFieldKeys(fields);
       if (selectedId === 'new') {
         return apiFetch('/api/garment-types', {
           method: 'POST',
-          body: { name, measurement_fields: fields },
+          body: { name, measurement_fields: normalizedFields },
         });
       }
       return apiFetch(`/api/garment-types/${selectedId}`, {
         method: 'PATCH',
-        body: { name, measurement_fields: fields },
+        body: { name, measurement_fields: normalizedFields },
       });
     },
-    onSuccess: async (res) => {
+    onSuccess: async () => {
       setDirty(false);
+      setSelectedId(null);
       await invalidatePrefixes(queryClient, [['garmentTypes'], ['home']]);
-      if (res?.garment_type_id) setSelectedId(res.garment_type_id);
       setToast({ message: 'Garment type saved.' });
     },
     onError: (err) => setToast({ message: err?.detail || 'Could not save garment type.' }),
@@ -104,8 +105,18 @@ export function S18GarmentTypes() {
       prev.map((f, i) => {
         if (i !== idx) return f;
         const merged = { ...f, ...patch };
-        if (patch.label !== undefined && (!f.field || f.field === slugify(f.label))) {
-          merged.field = slugify(patch.label);
+        if (patch.label !== undefined) {
+          const base = slugify(patch.label);
+          if (base && (!f.field || f.field.startsWith('field_') || f.field === slugify(f.label))) {
+            const taken = new Set(prev.filter((_, j) => j !== idx).map((x) => x.field));
+            let candidate = base;
+            let n = 2;
+            while (taken.has(candidate)) {
+              candidate = `${base}_${n}`;
+              n += 1;
+            }
+            merged.field = candidate;
+          }
         }
         return merged;
       }),
@@ -190,10 +201,15 @@ export function S18GarmentTypes() {
                 type="button"
                 className="metro-btn"
                 onClick={() => {
-                  setFields((prev) => [
-                    ...prev,
-                    { field: `field_${prev.length + 1}`, label: '', group: 'Measurements', unit: 'in' },
-                  ]);
+                  setFields((prev) => {
+                    const taken = new Set(prev.map((x) => x.field));
+                    let idx = prev.length + 1;
+                    while (taken.has(`field_${idx}`)) idx += 1;
+                    return [
+                      ...prev,
+                      { field: `field_${idx}`, label: '', group: 'Measurements', unit: 'in' },
+                    ];
+                  });
                   setDirty(true);
                 }}
               >
@@ -312,4 +328,19 @@ function slugify(text) {
     .trim()
     .replace(/[^a-z0-9]+/g, '_')
     .replace(/^_|_$/g, '');
+}
+
+function ensureUniqueFieldKeys(list) {
+  const taken = new Set();
+  return list.map((f, idx) => {
+    const base = slugify(f.label) || (f.field && f.field.trim()) || `field_${idx + 1}`;
+    let candidate = base;
+    let n = 2;
+    while (taken.has(candidate)) {
+      candidate = `${base}_${n}`;
+      n += 1;
+    }
+    taken.add(candidate);
+    return { ...f, field: candidate };
+  });
 }

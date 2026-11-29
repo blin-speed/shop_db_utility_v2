@@ -35,21 +35,46 @@ export async function apiFetch(path, options = {}, _replayed = false) {
     if (err?.name === 'AbortError') {
       throw err;
     }
-    window.dispatchEvent(new CustomEvent('tailor:offline'));
+    if (!navigator.onLine) {
+      window.dispatchEvent(new CustomEvent('tailor:offline'));
+      throw new ApiError({
+        status: 0,
+        code: 'OFFLINE',
+        detail: 'You are offline. Check your internet connection and try again.',
+      });
+    }
+    const msg = 'Server is not responding. Make sure the backend (uvicorn) is running.';
+    window.dispatchEvent(new CustomEvent('tailor:server-down', { detail: msg }));
     throw new ApiError({
       status: 0,
-      code: 'OFFLINE',
-      detail: 'Could not reach the server. Check your connection and try again.',
+      code: 'SERVER_UNAVAILABLE',
+      detail: msg,
     });
   }
 
   window.dispatchEvent(new CustomEvent('tailor:online'));
+  window.dispatchEvent(new CustomEvent('tailor:server-up'));
 
   let data = null;
   const contentType = response.headers.get('content-type') || '';
   if (contentType.includes('application/json')) {
     data = await response.json().catch(() => null);
   }
+
+  if (response.status === 503 || data?.code === 'DB_UNAVAILABLE') {
+    window.dispatchEvent(
+      new CustomEvent('tailor:db-offline', {
+        detail: data?.detail || 'Database is offline. Start Docker / Postgres (tailor-pg) and refresh.',
+      }),
+    );
+    throw new ApiError({
+      status: 503,
+      code: 'DB_UNAVAILABLE',
+      detail: data?.detail || 'Database is offline. Start Docker / Postgres (tailor-pg) and refresh.',
+    });
+  }
+
+  window.dispatchEvent(new CustomEvent('tailor:db-online'));
 
   if (response.status === 401 && !path.startsWith('/api/auth/')) {
     window.dispatchEvent(new CustomEvent('tailor:session-expired'));

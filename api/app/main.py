@@ -1,9 +1,14 @@
 from contextlib import asynccontextmanager
+import logging
 from pathlib import Path
 
+import psycopg
+import psycopg_pool
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+
+logger = logging.getLogger("tailor_shop")
 
 from app.db import close_pool, init_pool
 from app.routes import (
@@ -40,6 +45,19 @@ async def http_exception_handler(_request: Request, exc: HTTPException):
     if isinstance(exc.detail, dict):
         return JSONResponse(status_code=exc.status_code, content=exc.detail)
     return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
+
+
+@app.exception_handler(psycopg.OperationalError)
+@app.exception_handler(psycopg_pool.PoolTimeout)
+async def db_unavailable_handler(_request: Request, _exc: Exception):
+    logger.warning("Database connection failed (is Docker / tailor-pg running?)")
+    return JSONResponse(
+        status_code=503,
+        content={
+            "code": "DB_UNAVAILABLE",
+            "detail": "Database is offline. Start Docker / Postgres (tailor-pg) and refresh.",
+        },
+    )
 
 
 app.include_router(health.router)

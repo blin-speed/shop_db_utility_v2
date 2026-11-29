@@ -24,6 +24,12 @@ export function S11OrderDetail() {
   const [refundMethod, setRefundMethod] = useState('Cash');
   const [toast, setToast] = useState(null);
 
+  const { data: auth } = useQuery({
+    queryKey: queryKeys.authStatus,
+    queryFn: () => apiFetch('/api/auth/status'),
+  });
+  const patronBaseUrl = auth?.patron_base_url || '';
+
   const { data: order, isLoading, error } = useQuery({
     queryKey: queryKeys.order(id),
     queryFn: () => apiFetch(`/api/orders/${id}`),
@@ -142,41 +148,46 @@ export function S11OrderDetail() {
           {order.notes && <p className="metro-helper" style={{ margin: 0 }}>{order.notes}</p>}
         </div>
 
-        <div className="row-wrap">
-          <button
-            type="button"
-            className="metro-btn"
-            onClick={async () => {
-              const res = await sharePatronLink({
+        <div className="row-between" style={{ flexWrap: 'wrap' }}>
+          <div className="row-wrap">
+            <button
+              type="button"
+              className="metro-btn"
+              onClick={async () => {
+                const res = await sharePatronLink({
+                  token: order.client_public_token,
+                  clientName: order.client_name,
+                  orderId: order.order_code || order.order_id,
+                  baseUrl: patronBaseUrl,
+                });
+                setToast({ message: res === 'copied' ? 'Customer link copied.' : 'Share sheet opened.' });
+              }}
+            >
+              <IconShare /> Share link
+            </button>
+            <a
+              className="metro-btn metro-btn-success"
+              href={buildWhatsAppUrl({
+                phone: order.client_phone_no,
                 token: order.client_public_token,
                 clientName: order.client_name,
                 orderId: order.order_code || order.order_id,
-              });
-              setToast({ message: res === 'copied' ? 'Customer link copied.' : 'Share sheet opened.' });
-            }}
-          >
-            <IconShare /> Share link
-          </button>
-          <a
-            className="metro-btn metro-btn-success"
-            href={buildWhatsAppUrl({
-              phone: order.client_phone_no,
-              token: order.client_public_token,
-              clientName: order.client_name,
-              orderId: order.order_code || order.order_id,
-            })}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <IconWhatsApp /> WhatsApp
-          </a>
-          <button
-            type="button"
-            className="metro-btn metro-btn-primary"
-            onClick={() => navigate(`/deliver/${order.client_id}`)}
-          >
-            Go to delivery
-          </button>
+                baseUrl: patronBaseUrl,
+              })}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <IconWhatsApp /> WhatsApp
+            </a>
+            <button
+              type="button"
+              className="metro-btn metro-btn-primary"
+              onClick={() => navigate(`/deliver/${order.client_id}`)}
+            >
+              Go to delivery
+            </button>
+          </div>
+
           <button
             type="button"
             className={`metro-btn ${selectMode ? 'metro-btn-primary' : ''}`}
@@ -185,7 +196,7 @@ export function S11OrderDetail() {
               setSelectedIds([]);
             }}
           >
-            <IconCheck /> {selectMode ? 'Done selecting' : 'Select mode'}
+            <IconCheck /> {selectMode ? 'Done' : 'Select'}
           </button>
         </div>
 
@@ -224,10 +235,20 @@ export function S11OrderDetail() {
                   else navigate(`/garments/${g.garment_id}`);
                 }}
               >
-                <div>
-                  <strong>{g.garment_type_name}</strong> ({g.work_type})
-                  <div className="metro-helper">
-                    {g.details || 'No details'} · {formatDueLabel(g.due_date)}
+                <div className="row-wrap">
+                  {selectMode && (
+                    <input
+                      type="checkbox"
+                      checked={isSelected}
+                      readOnly
+                      style={{ width: 18, height: 18 }}
+                    />
+                  )}
+                  <div>
+                    <strong>{g.garment_type_name}</strong> ({g.work_type})
+                    <div className="metro-helper">
+                      {g.details || 'No details'} · {formatDueLabel(g.due_date)}
+                    </div>
                   </div>
                 </div>
                 <div style={{ textAlign: 'right' }}>

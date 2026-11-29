@@ -101,7 +101,7 @@ def delivery_candidates():
         with conn.cursor() as cur:
             cur.execute(
                 """
-                WITH ready_c AS (
+                WITH ready_c AS MATERIALIZED (
                   SELECT o.client_id,
                          count(*)::int AS ready_count,
                          array_agg(DISTINCT o.order_id ORDER BY o.order_id) AS ready_order_ids
@@ -113,7 +113,7 @@ def delivery_candidates():
                     AND g.status IN ('Trial', 'Ready')
                   GROUP BY o.client_id
                 ),
-                due_c AS (
+                due_c AS MATERIALIZED (
                   SELECT client_id, coalesce(sum(due), 0) AS total_due
                   FROM order_allocation
                   GROUP BY client_id

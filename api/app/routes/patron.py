@@ -34,6 +34,8 @@ def _check_rate_limit(ip: str) -> None:
             status_code=429,
             detail={"code": "RATE_LIMITED", "detail": "Too many requests. Please try again in a minute."},
         )
+    if len(_rate_buckets) > 5000:
+        _rate_buckets.clear()
     bucket.append(now)
     _rate_buckets[ip] = bucket
 
@@ -58,6 +60,8 @@ def get_patron(token: str, request: Request, response: Response):
                     row = cur.fetchone()
                     data = row["view_data"] if row else None
         if data is not None:
+            if len(_patron_cache) > 5000:
+                _patron_cache.clear()
             _patron_cache[token] = (now, data)
 
     if data is None:

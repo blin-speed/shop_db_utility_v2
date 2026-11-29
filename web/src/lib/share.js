@@ -1,10 +1,11 @@
-export function buildPatronLink(token) {
+export function buildPatronLink(token, baseUrl = '') {
   if (!token) return '';
-  return `${window.location.origin}/p/${token}`;
+  const origin = baseUrl ? baseUrl.replace(/\/+$/, '') : window.location.origin;
+  return `${origin}/p/${token}`;
 }
 
-export async function sharePatronLink({ token, clientName, orderId }) {
-  const url = buildPatronLink(token);
+export async function sharePatronLink({ token, clientName, orderId, baseUrl = '' }) {
+  const url = buildPatronLink(token, baseUrl);
   if (!url) return 'missing';
   const title = orderId ? `Order ${orderId}` : 'Your order updates';
   const text = clientName
@@ -26,8 +27,8 @@ export async function sharePatronLink({ token, clientName, orderId }) {
   return 'copied';
 }
 
-export function buildWhatsAppUrl({ phone, token, clientName, orderId }) {
-  const url = buildPatronLink(token);
+export function buildWhatsAppUrl({ phone, token, clientName, orderId, baseUrl = '' }) {
+  const url = buildPatronLink(token, baseUrl);
   const digits = (phone || '').replace(/[^\d]/g, '');
   const greeting = clientName ? `Namaste ${clientName}, ` : 'Namaste, ';
   const ref = orderId ? `order ${orderId}` : 'your order';

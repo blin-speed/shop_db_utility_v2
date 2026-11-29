@@ -54,3 +54,26 @@ def test_patron_isolation_headers_and_token_rotation(auth_client: TestClient):
     assert client_row["client_name"] == "Anonymised client"
     assert client_row["phone_no"] is None
     assert len(auth_client.get("/api/payments", params={"client_id": cid}).json()) == 1
+
+
+def test_sync_exports_masked_patron_snapshot(auth_client: TestClient, tmp_path, monkeypatch):
+    monkeypatch.setattr("app.config.settings.sketch_dir", str(tmp_path))
+    o = auth_client.post(
+        "/api/orders",
+        json={
+            "new_client": {"name": "Sync Patron"},
+            "garments": [{"garment_type_id": 1, "work_type": "New", "cost": 500, "measurements": {}}],
+            "request_id": str(uuid.uuid4()),
+        },
+    ).json()
+
+    sync_res = auth_client.post("/api/sync/run")
+    assert sync_res.status_code == 200
+    body = sync_res.json()
+    assert body["last_status"] == "ok"
+    assert body["exported_patrons"] >= 1
+
+    snap = json.loads((tmp_path / "_sync" / f"patron_{o['client_id']}.json").read_text(encoding="utf-8"))
+    assert snap["client_name"] == "Sync Patron"
+    assert snap["orders"][0]["order_code"].startswith("TF-")
+    assert "order_id" not in snap["orders"][0]

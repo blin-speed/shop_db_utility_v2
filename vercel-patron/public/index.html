@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Order Status</title>
+    <style>
+      body { margin: 0; font-family: "Segoe UI", system-ui, sans-serif; background: #f4f4f4; color: #111; }
+      .wrap { max-width: 680px; margin: 0 auto; padding: 16px; }
+      .card { background: #fff; border: 1px solid #d4d4d4; padding: 12px; margin-bottom: 10px; }
+      .row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+      .muted { color: #525252; font-size: 13px; }
+      .btn { min-height: 44px; padding: 0 14px; border: 1px solid #767676; background: #e8e8e8; cursor: pointer; font-weight: 600; }
+    </style>
+  </head>
+  <body>
+    <div class="wrap" id="app">Loading…</div>
+    <script>
+      const app = document.getElementById('app');
+      const parts = location.pathname.split('/').filter(Boolean);
+      const token = parts[0] === 'p' ? parts[1] : '';
+      const orderCode = parts[2] === 'orders' ? parts[3] : '';
+
+      const fmtINR = (v) => v == null ? 'TBD' : '₹' + Number(v).toLocaleString('en-IN');
+      const esc = (s) => { const d = document.createElement('div'); d.textContent = s ?? ''; return d.innerHTML; };
+
+      if (!token) {
+        app.innerHTML = '<div class="card">This order link is no longer active. Please ask the shop for your latest link.</div>';
+      } else {
+        fetch('/api/patron/' + encodeURIComponent(token))
+          .then((r) => r.ok ? r.json() : Promise.reject())
+          .then((data) => {
+            const shop = esc(data.shop?.name || 'Trayi Fashions');
+            if (orderCode) {
+              const o = (data.orders || []).find((x) => x.order_code === orderCode);
+              if (!o) { app.innerHTML = '<div class="card">Order not found.</div>'; return; }
+              const rows = (o.garments || []).map((g) =>
+                `<div class="card row"><div><strong>${esc(g.type)}</strong><div class="muted">${esc(g.status)}</div></div>${o.show_garment_costs ? `<strong>${fmtINR(g.cost)}</strong>` : ''}</div>`
+              ).join('');
+              app.innerHTML = `<div class="row" style="margin-bottom:12px"><button class="btn" onclick="location.href='/p/${encodeURIComponent(token)}'">← Back</button><h2>Order ${esc(o.order_code)}</h2></div>`
+                + `<div class="card row"><span>Due</span><strong>${o.price_pending || o.due == null ? 'TBD' : fmtINR(o.due)}</strong></div>`
+                + rows;
+              return;
+            }
+            const hasPending = (data.orders || []).some((o) => o.price_pending || o.due == null);
+            const totalDue = hasPending && Number(data.total_due || 0) === 0 ? 'TBD' : fmtINR(data.total_due);
+            const cards = (data.orders || []).map((o) =>
+              `<div class="card" style="cursor:pointer" onclick="location.href='/p/${encodeURIComponent(token)}/orders/${encodeURIComponent(o.order_code)}'">`
+              + `<div class="row"><strong>Order ${esc(o.order_code)}</strong><span>${o.price_pending || o.due == null ? 'Due: TBD' : 'Due: ' + fmtINR(o.due)}</span></div>`
+              + (o.garments || []).map((g) => `<div class="row muted"><span>${esc(g.type)}</span><span>${esc(g.status)}</span></div>`).join('')
+              + `</div>`
+            ).join('');
+            app.innerHTML = `<h2>${shop}</h2><div class="card row"><span>Hello, <strong>${esc(data.client_name)}</strong></span><strong>${totalDue}</strong></div>`
+              + (cards || '<div class="card muted">No active orders right now.</div>')
+              + (data.shop?.phone ? `<div class="muted">Contact ${shop}: ${esc(data.shop.phone)}</div>` : '');
+          })
+          .catch(() => {
+            app.innerHTML = '<div class="card">This order link is no longer active. Please ask the shop for your latest link.</div>';
+          });
+      }
+    </script>
+  </body>
+</html>

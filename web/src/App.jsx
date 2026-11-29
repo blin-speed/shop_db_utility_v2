@@ -28,7 +28,7 @@ import { P2PatronOrder } from './screens/P2PatronOrder.jsx';
 
 function RequireAuth({ children }) {
   const location = useLocation();
-  const { data: status, isLoading } = useQuery({
+  const { data: status, isLoading, isError, error, refetch } = useQuery({
     queryKey: queryKeys.authStatus,
     queryFn: () => apiFetch('/api/auth/status'),
   });
@@ -37,6 +37,22 @@ function RequireAuth({ children }) {
     return (
       <div className="app-shell">
         <MetroLoader />
+      </div>
+    );
+  }
+
+  if (isError) {
+    return (
+      <div className="app-shell" style={{ paddingTop: 24 }}>
+        <div className="metro-surface stack-md" style={{ maxWidth: 460, margin: '0 auto' }}>
+          <h2 style={{ margin: 0 }}>Server not ready</h2>
+          <p className="metro-helper" style={{ margin: 0 }}>
+            {error?.detail || 'Could not reach the database. Make sure Docker (tailor-pg) is running.'}
+          </p>
+          <button type="button" className="metro-btn metro-btn-primary" onClick={() => refetch()}>
+            Retry
+          </button>
+        </div>
       </div>
     );
   }

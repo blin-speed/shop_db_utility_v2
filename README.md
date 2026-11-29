@@ -20,6 +20,13 @@ chmod +x start-dev.sh
 ./start-dev.sh
 ```
 
+### Android Phone Standalone (Termux — Galaxy A73 / S26 Ultra)
+```bash
+chmod +x start-termux.sh
+./start-termux.sh
+```
+*(Install Termux from F-Droid/GitHub, set Termux Battery to **Unrestricted**, then open `http://localhost:8000` in Chrome and **Add to Home Screen**.)*
+
 The script automatically:
 1. Starts `tailor-pg` (`postgres:16` on port `5432`), creates `app_worker`, `tailor_dev`, and `tailor_test`, and loads `db/tailor_shop_v8.sql`.
 2. Creates `api/.env` from `api/.env.example` (if missing) and sets up `api/.venv`.

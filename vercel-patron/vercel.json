@@ -1,0 +1,8 @@
+{
+  "rewrites": [
+    { "source": "/api/patron/:token", "destination": "/api/patron/[token]" },
+    { "source": "/api/patron-sync", "destination": "/api/patron-sync" },
+    { "source": "/p/:path*", "destination": "/index.html" },
+    { "source": "/", "destination": "/index.html" }
+  ]
+}

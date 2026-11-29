@@ -6,6 +6,7 @@ from app.db import get_conn, handle_pg_error
 from app.order_codes import encode_order_id
 from app.routes.patron import clear_patron_cache
 from app.schemas import ClientCreateIn, ClientUpdateIn
+from app.sync import revoke_patron_mirror_client
 
 router = APIRouter(prefix="/api/clients", tags=["clients"])
 
@@ -18,16 +19,19 @@ def list_clients(q: str = Query(default="")):
         with conn.cursor() as cur:
             cur.execute(
                 """
-                WITH dues AS (
+                WITH dues AS MATERIALIZED (
                   SELECT client_id, coalesce(sum(due), 0) AS total_due
                   FROM order_allocation
                   GROUP BY client_id
                 ),
-                last_ord AS (
+                last_ord AS MATERIALIZED (
                   SELECT client_id, max(order_date) AS last_order_date
                   FROM orders
                   WHERE deleted_at IS NULL
                   GROUP BY client_id
+                ),
+                cred AS MATERIALIZED (
+                  SELECT client_id, credit FROM client_credit
                 )
                 SELECT
                   c.client_id,
@@ -35,14 +39,13 @@ def list_clients(q: str = Query(default="")):
                   c.phone_no,
                   c.address,
                   c.anonymised_at,
-                  coalesce(cb.balance, 0)::float8 AS balance,
-                  coalesce(cb.advances_on_active, 0)::float8 AS advances_on_active,
+                  0::float8 AS balance,
+                  0::float8 AS advances_on_active,
                   coalesce(cc.credit, 0)::float8 AS credit,
                   coalesce(d.total_due, 0)::float8 AS total_due,
                   lo.last_order_date
                 FROM client c
-                LEFT JOIN client_balance cb ON cb.client_id = c.client_id
-                LEFT JOIN client_credit cc ON cc.client_id = c.client_id
+                LEFT JOIN cred cc ON cc.client_id = c.client_id
                 LEFT JOIN dues d ON d.client_id = c.client_id
                 LEFT JOIN last_ord lo ON lo.client_id = c.client_id
                 WHERE c.deleted_at IS NULL
@@ -240,6 +243,7 @@ def rotate_token(client_id: int):
                     cur.execute("SELECT rotate_patron_token(%s) AS public_token", (client_id,))
                     row = cur.fetchone()
                     clear_patron_cache()
+                    revoke_patron_mirror_client(client_id)
                     return {"public_token": row["public_token"]}
     except psycopg.Error as err:
         raise handle_pg_error(err)
@@ -253,6 +257,7 @@ def anonymise(client_id: int):
                 with conn.cursor() as cur:
                     cur.execute("SELECT anonymise_client(%s)", (client_id,))
         clear_patron_cache()
+        revoke_patron_mirror_client(client_id)
         return {"ok": True}
     except psycopg.Error as err:
         raise handle_pg_error(err)

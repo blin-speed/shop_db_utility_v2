@@ -7,7 +7,7 @@ import { AppHeader } from '../components/AppHeader.jsx';
 import { ConfirmDialog } from '../components/ConfirmDialog.jsx';
 import { MetroLoader } from '../components/MetroLoader.jsx';
 import { clearActiveDraft, getActiveDraft, saveActiveDraft } from '../lib/draftDb.js';
-import { formatINR } from '../lib/format.js';
+import { formatINR, getTodayIstIso } from '../lib/format.js';
 
 export function S8ReviewAdvance() {
   const navigate = useNavigate();
@@ -17,6 +17,7 @@ export function S8ReviewAdvance() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [cancelOpen, setCancelOpen] = useState(false);
+  const [missingDueOpen, setMissingDueOpen] = useState(false);
 
   const { data: garmentTypes = [] } = useQuery({
     queryKey: queryKeys.garmentTypes,
@@ -50,9 +51,11 @@ export function S8ReviewAdvance() {
     );
   }
 
+  const todayIso = getTodayIstIso();
   const hasPendingPrice = draft.garments.some((g) => g.cost === '' || g.cost == null);
+  const hasMissingDue = draft.garments.some((g) => !g.due_date);
 
-  const handleSave = async () => {
+  const performSave = async () => {
     setSaving(true);
     setError('');
     try {
@@ -124,6 +127,19 @@ export function S8ReviewAdvance() {
     }
   };
 
+  const handleSave = async () => {
+    const hasPastDue = draft.garments.some((g) => g.due_date && g.due_date < todayIso);
+    if (hasPastDue) {
+      setError('Due date cannot be in the past.');
+      return;
+    }
+    if (hasMissingDue) {
+      setMissingDueOpen(true);
+      return;
+    }
+    await performSave();
+  };
+
   return (
     <div className="app-shell metro-turnstile-in">
       <AppHeader
@@ -157,6 +173,7 @@ export function S8ReviewAdvance() {
                   <input
                     className="metro-input"
                     type="date"
+                    min={todayIso}
                     value={g.due_date || ''}
                     onChange={(e) =>
                       setDraft((prev) => ({
@@ -260,6 +277,19 @@ export function S8ReviewAdvance() {
           {saving ? 'Saving…' : 'Save order'}
         </button>
       </div>
+
+      <ConfirmDialog
+        open={missingDueOpen}
+        title="Save order without due date?"
+        message="One or more garments do not have a due date set. Save this order anyway?"
+        confirmLabel="Save anyway"
+        cancelLabel="Add due dates"
+        onConfirm={() => {
+          setMissingDueOpen(false);
+          performSave();
+        }}
+        onCancel={() => setMissingDueOpen(false)}
+      />
 
       <ConfirmDialog
         open={cancelOpen}

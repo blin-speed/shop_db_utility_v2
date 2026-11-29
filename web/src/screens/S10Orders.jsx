@@ -9,11 +9,12 @@ import { StatusChip } from '../components/StatusChip.jsx';
 import { formatDueLabel, formatINR, formatSubtotal } from '../lib/format.js';
 
 const FILTERS = [
-  { key: 'today', label: 'Today' },
-  { key: 'week', label: 'This week' },
-  { key: 'ready', label: 'Ready' },
-  { key: 'all', label: 'Active' },
-  { key: 'completed', label: 'Completed' },
+  { key: 'today', label: 'Due today', hint: 'Orders with garments due today or overdue.' },
+  { key: 'week', label: 'This week (Sun–Sat)', hint: 'Orders due by this Saturday.' },
+  { key: 'ready', label: 'Ready for pickup', hint: 'Orders with garments in Trial or Ready.' },
+  { key: 'all', label: 'Active', hint: 'All active orders currently in the workshop.' },
+  { key: 'completed', label: 'Completed', hint: 'Delivered orders.' },
+  { key: 'cancelled', label: 'Cancelled', hint: 'Cancelled orders (advances kept as credit or refunded).' },
 ];
 
 export function S10Orders() {
@@ -39,6 +40,8 @@ export function S10Orders() {
         qs.set('ready', 'true');
       } else if (filter === 'completed') {
         qs.set('completed', 'true');
+      } else if (filter === 'cancelled') {
+        qs.set('cancelled', 'true');
       } else {
         qs.set('completed', 'false');
       }
@@ -68,6 +71,10 @@ export function S10Orders() {
               {f.label}
             </button>
           ))}
+        </div>
+
+        <div className="metro-helper">
+          {FILTERS.find((f) => f.key === filter)?.hint}
         </div>
 
         <select

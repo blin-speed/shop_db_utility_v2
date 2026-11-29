@@ -11,8 +11,12 @@ from app.config import settings
 FILENAME_RE = re.compile(r"^[a-zA-Z0-9._-]+$")
 
 
+_API_DIR = Path(__file__).resolve().parents[1]
+
+
 def _sketch_root() -> Path:
-    root = Path(settings.sketch_dir)
+    p = Path(settings.sketch_dir)
+    root = p if p.is_absolute() else (_API_DIR / p).resolve()
     root.mkdir(parents=True, exist_ok=True)
     return root
 

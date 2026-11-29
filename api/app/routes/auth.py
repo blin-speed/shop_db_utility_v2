@@ -80,6 +80,7 @@ def auth_status(request: Request):
         "authenticated": session is not None,
         "reauth_fresh": is_reauth_fresh(session),
         "shop_name": shop_name,
+        "patron_base_url": settings.patron_base_url.rstrip("/"),
     }
 
 

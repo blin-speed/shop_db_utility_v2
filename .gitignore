@@ -15,6 +15,13 @@ web/dev-dist/
 # Local runtime data
 local_sketches/
 
+# Neon / Vercel local env
+.env
+.env.local
+.neon/
+vercel-patron/.env.local
+vercel-patron/node_modules/
+
 # OS / Editor
 .DS_Store
 Thumbs.db
