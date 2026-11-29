@@ -100,7 +100,7 @@ def fetch_neon_status() -> dict[str, Any]:
             "ok": True,
             "db_bytes": int(db_bytes or 0),
             "table_bytes": int(table_bytes or 0),
-            "quota_bytes": 512 * 1024 * 1024,
+            "quota_bytes": 1024 * 1024 * 1024,
             "token_count": len(clients),
             "total_orders": sum(c["order_count"] for c in clients),
             "clients": clients,

@@ -73,7 +73,7 @@ export default async function handler(req, res) {
         ok: true,
         db_bytes: Number(sz.db_bytes || 0),
         table_bytes: Number(sz.table_bytes || 0),
-        quota_bytes: 512 * 1024 * 1024,
+        quota_bytes: 1024 * 1024 * 1024,
         token_count: clients.length,
         total_orders: totalOrders,
         clients,

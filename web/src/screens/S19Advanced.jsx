@@ -178,7 +178,7 @@ export function S19Advanced() {
   });
   const neonUsedMb = neonStatus?.db_bytes ? (neonStatus.db_bytes / (1024 * 1024)).toFixed(2) : '0.00';
   const neonTableKb = neonStatus?.table_bytes ? Math.round(neonStatus.table_bytes / 1024) : 0;
-  const neonQuotaMb = neonStatus?.quota_bytes ? Math.round(neonStatus.quota_bytes / (1024 * 1024)) : 512;
+  const neonQuotaMb = neonStatus?.quota_bytes ? Math.round(neonStatus.quota_bytes / (1024 * 1024)) : 1024;
   const neonPct = neonStatus?.quota_bytes
     ? Math.min(100, Math.max(0, (neonStatus.db_bytes / neonStatus.quota_bytes) * 100))
     : 0;
