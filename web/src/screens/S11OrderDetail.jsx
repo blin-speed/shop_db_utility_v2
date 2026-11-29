@@ -47,7 +47,7 @@ export function S11OrderDetail() {
       await invalidatePrefixes(queryClient, [
         ['home'],
         ['orders'],
-        ['order', Number(id)],
+        ['order'],
         ['garment'],
         ['delivery'],
         ['stats'],
@@ -74,7 +74,7 @@ export function S11OrderDetail() {
       await invalidatePrefixes(queryClient, [
         ['home'],
         ['orders'],
-        ['order', Number(id)],
+        ['order'],
         ['clients'],
         ['client', order?.client_id],
         ['delivery'],
@@ -148,6 +148,15 @@ export function S11OrderDetail() {
           {order.notes && <p className="metro-helper" style={{ margin: 0 }}>{order.notes}</p>}
         </div>
 
+        {order.status === 'Cancelled' && (
+          <div className="metro-surface" style={{ borderLeft: '4px solid var(--tile-overdue)' }}>
+            <strong>Order already cancelled</strong>
+            <div className="metro-helper">
+              This order has been cancelled and cannot be edited or cancelled again.
+            </div>
+          </div>
+        )}
+
         <div className="row-between" style={{ flexWrap: 'wrap' }}>
           <div className="row-wrap">
             <button
@@ -179,25 +188,29 @@ export function S11OrderDetail() {
             >
               <IconWhatsApp /> WhatsApp
             </a>
-            <button
-              type="button"
-              className="metro-btn metro-btn-primary"
-              onClick={() => navigate(`/deliver/${order.client_id}`)}
-            >
-              Go to delivery
-            </button>
+            {order.status !== 'Cancelled' && (
+              <button
+                type="button"
+                className="metro-btn metro-btn-primary"
+                onClick={() => navigate(`/deliver/${order.client_id}`)}
+              >
+                Go to delivery
+              </button>
+            )}
           </div>
 
-          <button
-            type="button"
-            className={`metro-btn ${selectMode ? 'metro-btn-primary' : ''}`}
-            onClick={() => {
-              setSelectMode((v) => !v);
-              setSelectedIds([]);
-            }}
-          >
-            <IconCheck /> {selectMode ? 'Done' : 'Select'}
-          </button>
+          {order.status !== 'Cancelled' && (
+            <button
+              type="button"
+              className={`metro-btn ${selectMode ? 'metro-btn-primary' : ''}`}
+              onClick={() => {
+                setSelectMode((v) => !v);
+                setSelectedIds([]);
+              }}
+            >
+              <IconCheck /> {selectMode ? 'Done' : 'Select'}
+            </button>
+          )}
         </div>
 
         {selectMode && selectedIds.length > 0 && (

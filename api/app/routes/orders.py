@@ -271,7 +271,7 @@ def cancel_order(id_or_code: str, body: OrderCancelIn):
             with conn.transaction():
                 with conn.cursor() as cur:
                     cur.execute(
-                        "SELECT client_id FROM orders WHERE order_id = %s AND deleted_at IS NULL",
+                        "SELECT client_id, status FROM orders WHERE order_id = %s AND deleted_at IS NULL",
                         (order_id,),
                     )
                     row = cur.fetchone()
@@ -279,6 +279,11 @@ def cancel_order(id_or_code: str, body: OrderCancelIn):
                         raise HTTPException(
                             status_code=404,
                             detail={"code": "NOT_FOUND", "detail": "Could not find that order."},
+                        )
+                    if row["status"] == "Cancelled":
+                        raise HTTPException(
+                            status_code=409,
+                            detail="Order is already cancelled.",
                         )
                     client_id = row["client_id"]
                     cur.execute("SELECT cancel_order(%s, %s)", (order_id, body.note))

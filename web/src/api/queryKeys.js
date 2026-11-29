@@ -5,7 +5,7 @@ export const queryKeys = {
   clients: (q = '') => ['clients', q],
   client: (id) => ['client', Number(id)],
   orders: (filters = {}) => ['orders', filters],
-  order: (id) => ['order', Number(id)],
+  order: (id) => ['order', String(id)],
   garment: (id) => ['garment', Number(id)],
   garmentHistory: (id) => ['garment', Number(id), 'history'],
   measurementSets: (params = {}) => ['measurementSets', params],
