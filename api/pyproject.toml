@@ -10,6 +10,7 @@ dependencies = [
     "webauthn",
     "itsdangerous",
     "boto3",
+    "tzdata",
 ]
 
 [project.optional-dependencies]

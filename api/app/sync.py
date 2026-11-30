@@ -6,7 +6,7 @@ import subprocess
 from typing import Any
 from urllib.parse import urlparse, urlunparse
 import urllib.request
-from zoneinfo import ZoneInfo
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import psycopg
 
@@ -14,7 +14,10 @@ from app.config import settings
 from app.order_codes import encode_order_id
 from app.storage import FILENAME_RE, _sketch_root, get_backup_dir
 
-IST = ZoneInfo("Asia/Kolkata")
+try:
+    IST = ZoneInfo("Asia/Kolkata")
+except ZoneInfoNotFoundError:
+    IST = timezone(timedelta(hours=5, minutes=30), name="IST")
 
 
 def mask_patron_view(view: dict[str, Any]) -> dict[str, Any]:
