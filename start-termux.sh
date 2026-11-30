@@ -14,6 +14,10 @@ PGDATA="${PGDATA:-$HOME/tailor_pgdata}"
 
 echo "=== Trayi Fashions — Android Termux Setup & Launch ==="
 
+if [ ! -d "$HOME/storage/downloads" ] && [ ! -w "/storage/emulated/0/Download" ]; then
+  echo "Tip: Run 'termux-setup-storage' once so DB backups save to Download/TrayiFashionsBackups."
+fi
+
 # 0. Check for git updates (non-fatal if offline)
 WEB_NEEDS_BUILD="${WEB_NEEDS_BUILD:-0}"
 WEB_NEEDS_INSTALL="${WEB_NEEDS_INSTALL:-0}"

@@ -258,6 +258,20 @@ export function S19Advanced() {
         </div>
 
         <div className="metro-surface row-between">
+          <div>
+            <div className="metro-label" style={{ margin: 0 }}>Backup control</div>
+            <div className="metro-helper">View Download backups, create on-demand dumps, or restore.</div>
+          </div>
+          <button
+            type="button"
+            className="metro-btn metro-btn-primary"
+            onClick={() => navigate('/advanced/backups')}
+          >
+            Backup control
+          </button>
+        </div>
+
+        <div className="metro-surface row-between">
           <span className="metro-label" style={{ margin: 0 }}>Database size</span>
           <strong>{mb} MB</strong>
         </div>

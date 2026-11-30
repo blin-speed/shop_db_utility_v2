@@ -1,5 +1,6 @@
 import base64
 import json
+import os
 import re
 from pathlib import Path
 from typing import Any
@@ -19,6 +20,27 @@ def _sketch_root() -> Path:
     root = p if p.is_absolute() else (_API_DIR / p).resolve()
     root.mkdir(parents=True, exist_ok=True)
     return root
+
+
+def get_backup_dir() -> Path:
+    if (settings.backup_dir or "").strip():
+        p = Path(settings.backup_dir.strip())
+        target = p if p.is_absolute() else (_API_DIR / p).resolve()
+        target.mkdir(parents=True, exist_ok=True)
+        return target
+
+    for candidate in (
+        Path.home() / "storage" / "downloads",
+        Path("/storage/emulated/0/Download"),
+    ):
+        if candidate.is_dir() and os.access(candidate, os.W_OK):
+            target = candidate / "TrayiFashionsBackups"
+            target.mkdir(parents=True, exist_ok=True)
+            return target
+
+    fallback = _sketch_root() / "_backups"
+    fallback.mkdir(parents=True, exist_ok=True)
+    return fallback
 
 
 def save_sketch_files(

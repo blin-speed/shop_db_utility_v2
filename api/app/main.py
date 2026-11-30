@@ -1,5 +1,7 @@
+import asyncio
 from contextlib import asynccontextmanager
 import logging
+import os
 from pathlib import Path
 
 import psycopg
@@ -10,7 +12,8 @@ from fastapi.staticfiles import StaticFiles
 
 logger = logging.getLogger("tailor_shop")
 
-from app.db import close_pool, init_pool
+from app.db import close_pool, get_conn, init_pool
+from app.sync import maybe_run_scheduled_sync
 from app.routes import (
     advanced,
     auth,
@@ -28,12 +31,35 @@ from app.routes import (
 )
 
 
+def _run_scheduled_sync_once() -> None:
+    try:
+        with get_conn() as conn:
+            maybe_run_scheduled_sync(conn)
+    except Exception as exc:
+        logger.debug("Scheduled sync skipped: %s", exc)
+
+
+async def _sync_scheduler_loop() -> None:
+    while True:
+        await asyncio.to_thread(_run_scheduled_sync_once)
+        await asyncio.sleep(900)
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     init_pool()
+    task = None
+    if not os.environ.get("PYTEST_CURRENT_TEST"):
+        task = asyncio.create_task(_sync_scheduler_loop())
     try:
         yield
     finally:
+        if task is not None:
+            task.cancel()
+            try:
+                await task
+            except asyncio.CancelledError:
+                pass
         close_pool()
 
 

@@ -10,7 +10,16 @@ from app.auth import require_operator
 from app.config import settings
 from app.db import get_conn
 from app.storage import _sketch_root
-from app.sync import fetch_neon_status, get_sync_prefs, run_neon_action
+from app.sync import (
+    _run_local_backup,
+    db_has_existing_data,
+    fetch_neon_status,
+    get_sync_prefs,
+    list_backups,
+    prune_old_backups,
+    restore_backup,
+    run_neon_action,
+)
 
 router = APIRouter(prefix="/api", tags=["advanced"])
 
@@ -27,6 +36,11 @@ class NeonActionIn(BaseModel):
 
 class NeonSettingsIn(BaseModel):
     smart_sync: bool
+
+
+class BackupRestoreIn(BaseModel):
+    filename: str
+    confirm_overwrite: bool = False
 
 
 @router.get("/advanced/change-log", dependencies=[Depends(require_operator)])
@@ -99,6 +113,50 @@ def update_settings(body: ShopSettingsIn):
                 return cur.fetchone()["value"]
 
 
+@router.get("/advanced/backups", dependencies=[Depends(require_operator)])
+def get_backups():
+    data = list_backups()
+    with get_conn() as conn:
+        has_data = db_has_existing_data(conn)
+    return {**data, "has_existing_data": has_data}
+
+
+@router.post("/advanced/backups/create", dependencies=[Depends(require_operator)])
+def create_backup_now():
+    filename = _run_local_backup(force=True)
+    if not filename:
+        raise HTTPException(status_code=500, detail="Could not create backup (is pg_dump available?).")
+    prune_old_backups(90)
+    return {"ok": True, "filename": filename}
+
+
+@router.post("/advanced/backups/prune", dependencies=[Depends(require_operator)])
+def prune_backups_now():
+    return prune_old_backups(90)
+
+
+@router.post("/advanced/backups/restore", dependencies=[Depends(require_operator)])
+def restore_backup_now(body: BackupRestoreIn):
+    with get_conn() as conn:
+        has_data = db_has_existing_data(conn)
+    if has_data and not body.confirm_overwrite:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "OVERWRITE_REQUIRED",
+                "detail": "Database already contains records. Confirm overwrite to restore.",
+            },
+        )
+    try:
+        return restore_backup(body.filename)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Restore failed: {exc}") from exc
+
+
 @router.post("/advanced/clean-cache", dependencies=[Depends(require_operator)])
 def clean_cache():
     """Safely remove transient sync snapshots and old backups (keeps 3 newest backups and all sketches)."""
@@ -114,13 +172,9 @@ def clean_cache():
             f.unlink(missing_ok=True)
             deleted_sync += 1
 
-    backup_dir = root / "_backups"
-    if backup_dir.is_dir():
-        dumps = sorted(backup_dir.glob("*.dump*"), key=lambda p: p.stat().st_mtime, reverse=True)
-        for old in dumps[3:]:
-            freed_bytes += old.stat().st_size
-            old.unlink(missing_ok=True)
-            deleted_backups += 1
+    pruned = prune_old_backups(90)
+    deleted_backups = pruned["deleted"]
+    freed_bytes += pruned["freed_bytes"]
 
     pytest_cache = Path(__file__).resolve().parents[2] / ".pytest_cache"
     if pytest_cache.is_dir():
@@ -180,3 +234,47 @@ def patch_neon_settings(body: NeonSettingsIn):
                     (json.dumps(payload),),
                 )
                 return cur.fetchone()["value"]
+
+
+@router.get("/advanced/backups", dependencies=[Depends(require_operator)])
+def get_backups():
+    data = list_backups()
+    with get_conn() as conn:
+        has_data = db_has_existing_data(conn)
+    return {**data, "has_existing_data": has_data}
+
+
+@router.post("/advanced/backups/create", dependencies=[Depends(require_operator)])
+def create_backup_now():
+    filename = _run_local_backup(force=True)
+    if not filename:
+        raise HTTPException(status_code=500, detail="Could not create backup (is pg_dump available?).")
+    prune_old_backups(90)
+    return {"ok": True, "filename": filename}
+
+
+@router.post("/advanced/backups/prune", dependencies=[Depends(require_operator)])
+def prune_backups_now():
+    return prune_old_backups(90)
+
+
+@router.post("/advanced/backups/restore", dependencies=[Depends(require_operator)])
+def restore_backup_now(body: BackupRestoreIn):
+    with get_conn() as conn:
+        has_data = db_has_existing_data(conn)
+    if has_data and not body.confirm_overwrite:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "OVERWRITE_REQUIRED",
+                "detail": "Database already contains records. Confirm overwrite to restore.",
+            },
+        )
+    try:
+        return restore_backup(body.filename)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Restore failed: {exc}") from exc

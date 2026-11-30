@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { IconBack, IconHome, IconMoon, IconMore, IconSun } from './Icons.jsx';
+import { IconBack, IconHome, IconMoon, IconMore, IconSun, IconSync } from './Icons.jsx';
 import { getSavedTheme, toggleTheme } from '../lib/theme.js';
 
 export function AppHeader({
@@ -28,6 +28,22 @@ export function AppHeader({
         navigate(backTo);
       }
     }
+  };
+
+  const handleHardRefresh = async () => {
+    try {
+      if ('serviceWorker' in navigator) {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.map((r) => r.unregister()));
+      }
+      if ('caches' in window) {
+        const keys = await caches.keys();
+        await Promise.all(keys.map((k) => caches.delete(k)));
+      }
+    } catch {
+      // ignore cache cleanup errors and still reload
+    }
+    window.location.reload();
   };
 
   return (
@@ -58,6 +74,15 @@ export function AppHeader({
             <IconHome />
           </button>
         )}
+        <button
+          type="button"
+          className="metro-icon-btn"
+          aria-label="Hard refresh"
+          title="Hard refresh (clear cache)"
+          onClick={handleHardRefresh}
+        >
+          <IconSync />
+        </button>
         {showTheme && (
           <button
             type="button"

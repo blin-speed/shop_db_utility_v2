@@ -19,6 +19,7 @@ class Settings(BaseSettings):
     rp_name: str = "Trayi Fashions"
     rp_origin: str = "http://localhost:8000"
     sketch_dir: str = _DEFAULT_SKETCH_DIR
+    backup_dir: str = ""
     cookie_secure: bool = False
     r2_endpoint_url: str = ""
     r2_bucket: str = ""

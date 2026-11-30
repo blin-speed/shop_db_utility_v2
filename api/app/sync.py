@@ -1,16 +1,20 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import json
 from pathlib import Path
 import shutil
 import subprocess
 from typing import Any
+from urllib.parse import urlparse, urlunparse
 import urllib.request
+from zoneinfo import ZoneInfo
 
 import psycopg
 
 from app.config import settings
 from app.order_codes import encode_order_id
-from app.storage import _sketch_root
+from app.storage import FILENAME_RE, _sketch_root, get_backup_dir
+
+IST = ZoneInfo("Asia/Kolkata")
 
 
 def mask_patron_view(view: dict[str, Any]) -> dict[str, Any]:
@@ -227,10 +231,14 @@ def revoke_patron_mirror_client(client_id: int) -> None:
         pass
 
 
-def _run_local_backup() -> str | None:
-    backup_dir = _sketch_root() / "_backups"
-    backup_dir.mkdir(parents=True, exist_ok=True)
-    ts = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
+def _run_local_backup(force: bool = False) -> str | None:
+    backup_dir = get_backup_dir()
+    now_ist = datetime.now(IST)
+    month_prefix = f"tailor_{now_ist.strftime('%Y%m')}"
+    if not force and any(backup_dir.glob(f"{month_prefix}*.dump*")):
+        return None
+
+    ts = now_ist.strftime("%Y%m%d_%H%M%S")
     dump_path = backup_dir / f"tailor_{ts}.dump"
 
     if shutil.which("pg_dump"):
@@ -263,11 +271,135 @@ def _run_local_backup() -> str | None:
     return dump_path.name
 
 
-def run_sync(conn: Any) -> dict[str, Any]:
-    """One-way sync window: exports masked patron JSON, pushes to cloud mirror if configured, and runs pg_dump."""
+def prune_old_backups(max_age_days: int = 90) -> dict[str, int]:
+    backup_dir = get_backup_dir()
+    dumps = sorted(backup_dir.glob("tailor_*.dump*"), key=lambda p: p.stat().st_mtime, reverse=True)
+    cutoff = (datetime.now(timezone.utc) - timedelta(days=max_age_days)).timestamp()
+    deleted = 0
+    freed_bytes = 0
+    for old in dumps[1:]:
+        st = old.stat()
+        if st.st_mtime < cutoff:
+            freed_bytes += st.st_size
+            old.unlink(missing_ok=True)
+            deleted += 1
+    return {"deleted": deleted, "freed_bytes": freed_bytes}
+
+
+def list_backups() -> dict[str, Any]:
+    backup_dir = get_backup_dir()
+    dumps = sorted(backup_dir.glob("*.dump*"), key=lambda p: p.stat().st_mtime, reverse=True)
+    items = []
+    for p in dumps:
+        st = p.stat()
+        items.append({
+            "filename": p.name,
+            "size_bytes": int(st.st_size),
+            "created_at": datetime.fromtimestamp(st.st_mtime, tz=IST).isoformat(),
+            "encrypted": p.name.endswith(".age"),
+        })
+    return {"backup_dir": str(backup_dir), "backups": items}
+
+
+def db_has_existing_data(conn: Any) -> bool:
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT (
+              EXISTS (SELECT 1 FROM client LIMIT 1)
+              OR EXISTS (SELECT 1 FROM orders LIMIT 1)
+              OR EXISTS (SELECT 1 FROM payment LIMIT 1)
+            ) AS has_data
+            """
+        )
+        row = cur.fetchone()
+        return bool(row and row["has_data"])
+
+
+def _restore_db_url() -> str:
+    parsed = urlparse(settings.database_url)
+    host = parsed.hostname or "127.0.0.1"
+    port = parsed.port or 5432
+    dbname = parsed.path.lstrip("/") or "tailor_dev"
+    if host in ("127.0.0.1", "localhost"):
+        return urlunparse((parsed.scheme, f"postgres@{host}:{port}", f"/{dbname}", "", "", ""))
+    return settings.database_url
+
+
+def restore_backup(filename: str) -> dict[str, Any]:
+    if not FILENAME_RE.match(filename) or not filename.endswith(".dump"):
+        raise ValueError("Only unencrypted .dump backup filenames can be restored from the app.")
+    backup_path = get_backup_dir() / filename
+    if not backup_path.is_file():
+        raise FileNotFoundError("Backup file not found.")
+
+    from app.db import close_pool, init_pool
+
+    close_pool()
+    try:
+        if shutil.which("pg_restore"):
+            cmd = [
+                "pg_restore",
+                "--clean",
+                "--if-exists",
+                "--no-owner",
+                "--no-privileges",
+                "-d",
+                _restore_db_url(),
+                str(backup_path),
+            ]
+            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+            if proc.returncode != 0:
+                raise RuntimeError(proc.stderr.strip() or "pg_restore failed.")
+        elif shutil.which("docker"):
+            dbname = urlparse(settings.database_url).path.lstrip("/") or "tailor_dev"
+            proc = subprocess.run(
+                [
+                    "docker",
+                    "exec",
+                    "-i",
+                    "tailor-pg",
+                    "pg_restore",
+                    "-U",
+                    "postgres",
+                    "--clean",
+                    "--if-exists",
+                    "--no-owner",
+                    "--no-privileges",
+                    "-d",
+                    dbname,
+                ],
+                input=backup_path.read_bytes(),
+                capture_output=True,
+                timeout=120,
+            )
+            if proc.returncode != 0:
+                err = proc.stderr.decode("utf-8", errors="ignore").strip()
+                raise RuntimeError(err or "docker pg_restore failed.")
+        else:
+            raise RuntimeError("pg_restore is not available on this device.")
+    finally:
+        init_pool()
+
+    return {"ok": True, "restored": filename}
+
+
+def current_sync_window(now_ist: datetime | None = None) -> str | None:
+    dt = now_ist or datetime.now(IST)
+    if dt.hour >= 21:
+        return f"{dt.strftime('%Y-%m-%d')}_21"
+    if dt.hour >= 13:
+        return f"{dt.strftime('%Y-%m-%d')}_13"
+    return None
+
+
+def run_sync(conn: Any, *, force_backup: bool = False, window_key: str | None = None) -> dict[str, Any]:
+    """One-way sync window: exports masked patron JSON, pushes to cloud mirror, and runs monthly/on-demand pg_dump."""
     now_iso = datetime.now(timezone.utc).astimezone().isoformat()
     sync_dir = _sketch_root() / "_sync"
     sync_dir.mkdir(parents=True, exist_ok=True)
+    prev_state = get_sync_state(conn)
+    active_window = window_key if window_key is not None else prev_state.get("last_window")
 
     exported_patrons = 0
     cloud_pushed = 0
@@ -307,7 +439,8 @@ def run_sync(conn: Any) -> dict[str, Any]:
         if settings.patron_sync_url:
             cloud_pushed = _push_to_cloud(records, active_tokens)
 
-        backup_file = _run_local_backup()
+        backup_file = _run_local_backup(force=force_backup)
+        prune_old_backups(90)
 
         state = {
             "last_synced_at": now_iso,
@@ -316,12 +449,14 @@ def run_sync(conn: Any) -> dict[str, Any]:
             "exported_patrons": exported_patrons,
             "cloud_pushed": cloud_pushed,
             "backup_file": backup_file,
+            "last_window": active_window,
         }
     except Exception as exc:
         state = {
             "last_synced_at": now_iso,
             "last_status": "error",
             "last_error": str(exc),
+            "last_window": prev_state.get("last_window"),
         }
 
     with conn.transaction():
@@ -335,3 +470,13 @@ def run_sync(conn: Any) -> dict[str, Any]:
                 (json.dumps(state),),
             )
     return state
+
+
+def maybe_run_scheduled_sync(conn: Any) -> dict[str, Any] | None:
+    win = current_sync_window()
+    if not win:
+        return None
+    prev = get_sync_state(conn)
+    if prev.get("last_window") == win:
+        return None
+    return run_sync(conn, force_backup=False, window_key=win)

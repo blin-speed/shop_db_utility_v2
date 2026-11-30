@@ -23,6 +23,7 @@ import { S16Statistics } from './screens/S16Statistics.jsx';
 import { S17ClientDetail, S17ClientsList } from './screens/S17Clients.jsx';
 import { S18GarmentTypes } from './screens/S18GarmentTypes.jsx';
 import { S19Advanced } from './screens/S19Advanced.jsx';
+import { S20BackupControl } from './screens/S20BackupControl.jsx';
 import { P1PatronOrders } from './screens/P1PatronOrders.jsx';
 import { P2PatronOrder } from './screens/P2PatronOrder.jsx';
 
@@ -99,6 +100,7 @@ function OperatorApp() {
         <Route path="/clients/:id" element={<RequireAuth><S17ClientDetail /></RequireAuth>} />
         <Route path="/types" element={<RequireAuth><S18GarmentTypes /></RequireAuth>} />
         <Route path="/advanced" element={<RequireAuth><S19Advanced /></RequireAuth>} />
+        <Route path="/advanced/backups" element={<RequireAuth><S20BackupControl /></RequireAuth>} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </>
