@@ -118,7 +118,7 @@ export function S20BackupControl() {
           <div className="metro-label">Available backups ({backups.length})</div>
           {isLoading && <MetroLoader />}
           {!isLoading && backups.length === 0 && (
-            <div className="metro-helper">No backups found yet. Tap "Create backup now" to make one.</div>
+            <div className="metro-helper">No backups found yet. Tap &ldquo;Create backup now&rdquo; to make one.</div>
           )}
 
           {backups.map((b) => {
